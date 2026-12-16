@@ -10,7 +10,7 @@
   <Identity
     Name="Crosshair.Widget"
     Publisher="CN=Crosshair"
-    Version="1.0.1.0" />
+    Version="1.0.2.0" />
 
   <mp:PhoneIdentity PhoneProductId="b3c84e1f-5a7d-4f02-9e6b-1d2c3a4f5e60" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 

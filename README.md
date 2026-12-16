@@ -1,4 +1,6 @@
-# Crosshair R
+<p align="center"><img src="assets/logo-256.png" width="128" alt="Crosshair R logo"></p>
+
+<h1 align="center">Crosshair R</h1>
 
 **A free, open-source alternative to Crosshair X for Windows.** A crosshair on your screen's exact center pixel, over
 any game, exclusive fullscreen included, with a designer, a library of 99 built-in crosshairs, Valorant / CS2 code
@@ -68,6 +70,8 @@ too if you like.
 
 ## Build from source
 
+The logo and icons are committed images; `tools\make-logo.py` (Python + Pillow) redraws them.
+
 Needs:
 - [Rust](https://rustup.rs) (stable, MSVC toolchain)
 - Visual Studio 2022 with **Desktop development with C++** and the C++ **Universal Windows Platform tools**
@@ -80,11 +84,10 @@ cd Crosshair-R
 ```
 
 `build.ps1`:
-1. draws the widget's icons (`tools\make-assets.ps1`),
-2. downloads the two NuGet packages the widget needs into `packages\` (C++/WinRT and the Microsoft Game Bar SDK; not
+1. downloads the two NuGet packages the widget needs into `packages\` (C++/WinRT and the Microsoft Game Bar SDK; not
    in this repository, since the SDK's license doesn't allow republishing it),
-3. builds the widget with MSBuild and unpacks it to `Widget\bin\Layout`,
-4. builds the app with Cargo. `build.rs` packs the widget into the exe: the result is `bin\CrosshairR.exe`.
+2. builds the widget with MSBuild and unpacks it to `Widget\bin\Layout`,
+3. builds the app with Cargo. `build.rs` packs the widget into the exe: the result is `bin\CrosshairR.exe`.
 
 `.\build.ps1 -NoWidget` rebuilds only the app (reusing the last widget). `cargo test` runs the tests (share codes,
 Valorant and CS2 codes, the catalog).

@@ -570,7 +570,11 @@ fn main() {
         RegisterClassW(&wc);
         let hwnd = CreateWindowExW(0, class.as_ptr(), wide("Crosshair R background").as_ptr(), WS_POPUP, 0, 0, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), inst, std::ptr::null());
 
-        let icon = make_icon();
+        // the logo from the exe's resources (build.rs), else a drawn cross
+        let mut icon = LoadImageW(inst, 1 as _, IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR) as HICON;
+        if icon.is_null() {
+            icon = make_icon();
+        }
         let app = App {
             hwnd,
             settings: Settings::default(),

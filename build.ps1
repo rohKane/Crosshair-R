@@ -9,10 +9,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 if (-not $NoWidget) {
-    # 1. Icons
-    if (-not (Test-Path "$root\Widget\Assets\Square150x150Logo.png")) { & "$root\tools\make-assets.ps1" -Root $root }
-
-    # 2. NuGet packages for the widget (C++/WinRT and the Game Bar SDK), unpacked into .\packages
+    # 1. NuGet packages for the widget (C++/WinRT and the Game Bar SDK), unpacked into .\packages
     function Get-Package($id, $version) {
         $dir = "$root\packages\$id.$version"
         if (Test-Path $dir) { return }
@@ -26,7 +23,7 @@ if (-not $NoWidget) {
     Get-Package "Microsoft.Windows.CppWinRT" "2.0.250303.1"
     Get-Package "Microsoft.Gaming.XboxGameBar" "7.2.240903001"
 
-    # 3. Widget
+    # 2. Widget
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $msbuild = & $vswhere -latest -prerelease -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
     if (-not $msbuild) { throw "MSBuild not found - install Visual Studio" }
@@ -34,7 +31,7 @@ if (-not $NoWidget) {
         /p:Configuration=Release /p:Platform=x64 /p:AppxBundle=Never
     if ($LASTEXITCODE -ne 0) { throw "Widget build failed" }
 
-    # 4. Unpack the .msix into a plain folder: the app registers that folder (no signing certificate needed).
+    # 3. Unpack the .msix into a plain folder: the app registers that folder (no signing certificate needed).
     $msix = Get-ChildItem "$root\Widget\AppPackages" -Recurse -Filter "CrosshairWidget_*_x64.msix" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $msix) { throw "Built widget package not found" }
     $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
@@ -49,7 +46,7 @@ if (-not $NoWidget) {
 }
 if (-not (Test-Path "$root\Widget\bin\Layout\AppxManifest.xml")) { throw "No widget built yet - run without -NoWidget." }
 
-# 5. The app, with the widget packed in (build.rs)
+# 4. The app, with the widget packed in (build.rs)
 $cargo = (Get-Command cargo -ErrorAction SilentlyContinue).Source
 if (-not $cargo) { $cargo = "$env:USERPROFILE\.cargo\bin\cargo.exe" }
 if (-not (Test-Path $cargo)) { throw "Rust not found - install it from https://rustup.rs" }

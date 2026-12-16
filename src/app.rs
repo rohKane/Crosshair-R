@@ -23,8 +23,8 @@ use crate::widget;
 
 // ---------------------------------------------------------------- look
 
-pub(crate) const ACCENT: Color32 = Color32::from_rgb(56, 205, 196);
-pub(crate) const ON_ACCENT: Color32 = Color32::from_rgb(8, 22, 22);
+pub(crate) const ACCENT: Color32 = Color32::from_rgb(244, 106, 37); // rust orange
+pub(crate) const ON_ACCENT: Color32 = Color32::from_rgb(28, 12, 4);
 pub(crate) const CHROME: Color32 = Color32::from_rgb(13, 14, 17); // sidebar and title strip
 pub(crate) const CONTENT: Color32 = Color32::from_rgb(22, 24, 28);
 pub(crate) const CARD: Color32 = Color32::from_rgb(31, 34, 39);
@@ -120,6 +120,7 @@ struct CrosshairApp {
     /// installing or removing the widget, on a thread: (installing?, result)
     widget_job: Option<std::sync::mpsc::Receiver<(bool, Result<(), String>)>>,
     ctx_for_jobs: Option<egui::Context>,
+    logo: Option<TextureHandle>,
     startup: bool,
     message: String,
     focused: bool,
@@ -472,6 +473,7 @@ impl CrosshairApp {
             widget_version: crate::install::installed_version(),
             widget_job: None,
             ctx_for_jobs: None,
+            logo: None,
             startup: startup_enabled(),
             message: String::new(),
             focused: true,
@@ -914,10 +916,12 @@ impl CrosshairApp {
         let full = ui.max_rect();
         Self::drag_area(ui, Rect::from_min_size(full.min, Vec2::new(full.width(), 92.0)));
         // brand: our mark and name
+        let logo = self.logo.get_or_insert_with(|| {
+            ui.ctx().load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([64, 64], LOGO), egui::TextureOptions::LINEAR)
+        }).id();
         let p = ui.painter();
         let mark = full.min + Vec2::new(36.0, 46.0);
-        p.circle_filled(mark, 15.0, ACCENT);
-        icon(p, mark, Icon::Crosshair, ON_ACCENT);
+        p.image(logo, Rect::from_center_size(mark, Vec2::splat(34.0)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
         p.text(mark + Vec2::new(26.0, -9.0), Align2::LEFT_CENTER, "Crosshair R", bold(21.0), TEXT);
         p.text(mark + Vec2::new(27.0, 11.0), Align2::LEFT_CENTER, "for Xbox Game Bar", body(12.0), DIM);
 
@@ -2064,24 +2068,12 @@ impl eframe::App for CrosshairApp {
     }
 }
 
-/// The window's icon: our mark, a crosshair in the accent color.
+/// The logo, 64 x 64 straight RGBA (build.rs, from assets/logo-64.png).
+static LOGO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/logo64.rgba"));
+
+/// The window's icon: the logo.
 fn window_icon() -> egui::IconData {
-    let d = Design {
-        layers: vec![crate::design::Layer::Lines(crate::design::Lines { length: 9, thickness: 3, gap: 3, color: "#38CDC4".into(), ..Default::default() })],
-        ..Design::default()
-    };
-    let img = render::render(&d);
-    // straight alpha for the window icon
-    let mut rgba = img.rgba.clone();
-    for px in rgba.chunks_exact_mut(4) {
-        let a = px[3] as u32;
-        if a > 0 && a < 255 {
-            for c in &mut px[..3] {
-                *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
-            }
-        }
-    }
-    egui::IconData { rgba, width: img.w, height: img.h }
+    egui::IconData { rgba: LOGO.to_vec(), width: 64, height: 64 }
 }
 
 /// Brings an already open app window to the front. True if there was one.
