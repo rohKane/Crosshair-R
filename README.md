@@ -15,6 +15,16 @@ about **1 MB of memory**. The settings window is a separate process that gives i
 > Crosshair R doesn't read or change any game's memory; it's a picture on top of your screen. Still, check your
 > game's or tournament's rules: some don't allow crosshair overlays.
 
+<p align="center"><img src="docs/browse.png" alt="Crosshair R: the Browse library" width="840"></p>
+
+## Screenshots
+
+| Designer | Per-game rules |
+|---|---|
+| <img src="docs/designer.png" alt="The designer, with layers" width="420"> | <img src="docs/games.png" alt="Per-game rules" width="420"> |
+| **Valorant / CS2 / share codes** | **Hotkeys and randomizer** |
+| <img src="docs/share-codes.png" alt="Pasting a CS2 code" width="420"> | <img src="docs/keybinds.png" alt="Keybinds" width="420"> |
+
 ## Two ways to show the crosshair
 
 | | Game Bar mode (default) | Overlay mode |
