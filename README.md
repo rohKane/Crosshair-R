@@ -12,7 +12,7 @@ It's built to stay out of your game's way: the app is written in **Rust**, and t
 close it.
 
 <p align="center"><img src="docs/task-manager.png" alt="Task Manager: Crosshair R at 0% CPU and 3.5 MB + 0.1 MB, Crosshair X at 0.5% CPU and 292.1 MB" width="671"></p>
-<p align="center"><sub>Task Manager with both apps running: Crosshair R's widget (3.5 MB) and background app (0.1 MB) next to Crosshair X.</sub></p>
+<p align="center"><sub>Task Manager, December 2026: both apps minimized, each only showing its crosshair. Crosshair R's widget (3.5 MB) and background app (0.1 MB) next to Crosshair X.</sub></p>
 
 > Not affiliated with or endorsed by Microsoft, Riot Games, Valve or the makers of Crosshair X. Xbox, Game Bar,
 > Valorant and Counter-Strike are their owners' trademarks, named only to say what Crosshair R works with.
