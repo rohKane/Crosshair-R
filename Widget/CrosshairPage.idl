@@ -1,0 +1,8 @@
+namespace CrosshairWidget
+{
+    [default_interface]
+    runtimeclass CrosshairPage : Windows.UI.Xaml.Controls.Page
+    {
+        CrosshairPage();
+    }
+}

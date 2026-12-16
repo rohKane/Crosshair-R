@@ -1,0 +1,21 @@
+# Rust build output
+/target/
+/bin/
+
+# NuGet packages (build.ps1 downloads them; the Game Bar SDK may not be republished)
+/packages/
+
+# Widget build output (Visual Studio / MSBuild)
+/Widget/bin/
+/Widget/x64/
+/Widget/obj/
+/Widget/AppPackages/
+/Widget/BundleArtifacts/
+/Widget/Generated Files/
+/Widget/*.vcxproj.user
+/Widget/*.aps
+.vs/
+
+# local logs
+*.log
+/Widget/CrosshairWidget/
