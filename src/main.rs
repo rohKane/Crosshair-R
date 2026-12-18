@@ -555,6 +555,9 @@ fn main() {
     unsafe {
         CreateMutexW(std::ptr::null(), 1, wide("Local\\CrosshairBackground").as_ptr());
         if GetLastError() == ERROR_ALREADY_EXISTS && menu_test.is_none() {
+            if !args.iter().any(|a| a == "--background") {
+                open_app();
+            }
             return; // already running
         }
         let _ = std::fs::create_dir_all(designs_dir());
@@ -615,6 +618,9 @@ fn main() {
         with_app(|a| a.reload());
         with_app(|a| a.foreground_changed());
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, std::ptr::null_mut(), Some(on_foreground), 0, 0, WINEVENT_OUTOFCONTEXT);
+        if !args.iter().any(|a| a == "--background") {
+            open_app();
+        }
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {

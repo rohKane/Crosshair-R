@@ -45,8 +45,9 @@ fn paint(color: &str, opacity: f32, aa: bool) -> Paint<'static> {
     let mut p = Paint::default();
     p.set_color_rgba8(r, g, b, a);
     p.anti_alias = aa;
-    // Within one layer the fill replaces its outline, so a see-through color doesn't show the outline below
-    p.blend_mode = BlendMode::Source;
+    // BlendMode::SourceOver lets opaque anti-aliased fills blend smoothly into their outline;
+    // translucent fills use Source so the outline doesn't bleed through underneath.
+    p.blend_mode = if aa && a == 255 { BlendMode::SourceOver } else { BlendMode::Source };
     p
 }
 

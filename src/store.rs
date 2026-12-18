@@ -108,7 +108,7 @@ pub fn load_design(name: &str) -> Option<Design> {
 // ---------------------------------------------------------------- start with Windows (HKCU Run, no admin)
 
 pub fn startup_command() -> String {
-    format!("\"{}\"", exe_path().display())
+    format!("\"{}\" --background", exe_path().display())
 }
 
 pub fn startup_enabled() -> bool {
@@ -130,6 +130,15 @@ pub fn move_old_startup() {
             unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), v.as_ptr()) };
             set_startup(true);
         }
+    }
+    // Upgrade earlier no-arg startup entry to --background so boot stays in the tray.
+    let v = wide(RUN_VALUE);
+    let mut buf = vec![0u16; 1024];
+    let mut size = (buf.len() * 2) as u32;
+    let rc = unsafe { RegGetValueW(HKEY_CURRENT_USER, k.as_ptr(), v.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as *mut _, &mut size) };
+    let no_arg = format!("\"{}\"", exe_path().display());
+    if rc == 0 && from_wide(&buf).eq_ignore_ascii_case(&no_arg) {
+        set_startup(true);
     }
 }
 
