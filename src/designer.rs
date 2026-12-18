@@ -713,7 +713,8 @@ impl Designer {
         bu.add_space(14.0);
         // right to left: this segmented control ends up left of the zoom
         segmented(&mut bu, &mut self.smooth, &[(true, "Smooth"), (false, "Pixels")]);
-        bu.label(egui::RichText::new("View").font(semi(13.0)).color(text_col));
+        bu.label(egui::RichText::new("Canvas").font(semi(13.0)).color(text_col))
+            .on_hover_text("Zoomed-in editor preview only (the widget always draws 1:1)");
         bu.add_space(14.0);
         let roomy = bar.width() > 480.0; // no room for the backdrops on a narrow canvas
         for (b, col, tip) in if roomy { vec![
@@ -825,6 +826,9 @@ impl Designer {
                 if ui.add(egui::Slider::new(&mut pct, 5..=100).suffix("%")).changed() {
                     self.design.opacity = pct as f32 / 100.0;
                 }
+            });
+            prop(ui, "Edges", |ui| {
+                segmented(ui, &mut self.design.smooth, &[(true, "Smooth"), (false, "Pixels")]);
             });
             prop(ui, "Offset X", |ui| slider_i32(ui, &mut self.design.offset_x, -100..=100));
             prop(ui, "Offset Y", |ui| slider_i32(ui, &mut self.design.offset_y, -100..=100));

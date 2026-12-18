@@ -59,7 +59,7 @@ fn fill_rects(pm: &mut Pixmap, rects: &[(i32, i32, i32, i32)], grow: i32, p: &Pa
     }
 }
 
-fn draw_lines(pm: &mut Pixmap, l: &Lines, c: i32, base: Transform) {
+fn draw_lines(pm: &mut Pixmap, l: &Lines, c: i32, base: Transform, aa: bool) {
     let t = l.thickness.max(1) as i32;
     let len = l.length as i32;
     let vlen = l.length_v.unwrap_or(l.length) as i32;
@@ -83,12 +83,13 @@ fn draw_lines(pm: &mut Pixmap, l: &Lines, c: i32, base: Transform) {
     let rotated = l.rotation.rem_euclid(360.0) != 0.0;
     let half = odd as f32 * 0.5;
     let ts = if rotated { Transform::from_rotate_at(l.rotation, ox as f32 + half, oy as f32 + half) } else { Transform::identity() };
+    let edge_aa = rotated && aa;
     let o = outline_px(&l.outline);
-    if o > 0 { fill_rects(pm, &rects, o, &paint(&l.outline.color, l.outline.opacity, rotated), ts, base); }
-    fill_rects(pm, &rects, 0, &paint(&l.color, l.opacity, rotated), ts, base);
+    if o > 0 { fill_rects(pm, &rects, o, &paint(&l.outline.color, l.outline.opacity, edge_aa), ts, base); }
+    fill_rects(pm, &rects, 0, &paint(&l.color, l.opacity, edge_aa), ts, base);
 }
 
-fn draw_dot(pm: &mut Pixmap, d: &Dot, c: i32, base: Transform) {
+fn draw_dot(pm: &mut Pixmap, d: &Dot, c: i32, base: Transform, aa: bool) {
     let o = outline_px(&d.outline);
     // whole pixels for its place: an odd size is centered on the center pixel, an even one on its corner
     let si = d.size.max(0.5).round().max(1.0) as i32;
@@ -99,7 +100,7 @@ fn draw_dot(pm: &mut Pixmap, d: &Dot, c: i32, base: Transform) {
         for (radius, color, op) in [(r + o as f32, &d.outline.color, d.outline.opacity), (r, &d.color, d.opacity)] {
             if radius <= 0.0 || (radius > r && o == 0) { continue; }
             if let Some(path) = PathBuilder::from_circle(mx, my, radius) {
-                pm.fill_path(&path, &paint(color, op, true), FillRule::Winding, base, None);
+                pm.fill_path(&path, &paint(color, op, aa), FillRule::Winding, base, None);
             }
         }
     } else {
@@ -109,18 +110,18 @@ fn draw_dot(pm: &mut Pixmap, d: &Dot, c: i32, base: Transform) {
     }
 }
 
-fn draw_circle(pm: &mut Pixmap, ci: &Circle, c: i32, base: Transform) {
+fn draw_circle(pm: &mut Pixmap, ci: &Circle, c: i32, base: Transform, aa: bool) {
     let (mx, my) = ((c + ci.x) as f32 + 0.5, (c + ci.y) as f32 + 0.5);
     let Some(path) = PathBuilder::from_circle(mx, my, ci.radius.max(0.5)) else { return };
     let o = outline_px(&ci.outline) as f32;
     let t = ci.thickness.max(0.5);
     if o > 0.0 {
-        pm.stroke_path(&path, &paint(&ci.outline.color, ci.outline.opacity, true), &Stroke { width: t + 2.0 * o, ..Stroke::default() }, base, None);
+        pm.stroke_path(&path, &paint(&ci.outline.color, ci.outline.opacity, aa), &Stroke { width: t + 2.0 * o, ..Stroke::default() }, base, None);
     }
-    pm.stroke_path(&path, &paint(&ci.color, ci.opacity, true), &Stroke { width: t, ..Stroke::default() }, base, None);
+    pm.stroke_path(&path, &paint(&ci.color, ci.opacity, aa), &Stroke { width: t, ..Stroke::default() }, base, None);
 }
 
-fn draw_shape(pm: &mut Pixmap, s: &Shape, c: i32, base: Transform) {
+fn draw_shape(pm: &mut Pixmap, s: &Shape, c: i32, base: Transform, aa: bool) {
     let (w, h) = (s.width.max(1) as i32, s.height.max(1) as i32);
     // like a dot: an odd size is centered on the pixel, an even one on its top-left edge
     let (x0, y0) = (c + s.x - w / 2, c + s.y - h / 2);
@@ -137,10 +138,11 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, c: i32, base: Transform) {
                 vec![(x0, y0, w, t), (x0, y0 + h - t, w, t), (x0, y0 + t, t, h - 2 * t), (x0 + w - t, y0 + t, t, h - 2 * t)]
             };
             let rects: Vec<_> = rects.into_iter().filter(|r| r.2 > 0 && r.3 > 0).collect();
+            let edge_aa = rotated && aa;
             if o > 0 {
-                fill_rects(pm, &rects, o, &paint(&s.outline.color, s.outline.opacity, rotated), ts, base);
+                fill_rects(pm, &rects, o, &paint(&s.outline.color, s.outline.opacity, edge_aa), ts, base);
             }
-            fill_rects(pm, &rects, 0, &paint(&s.color, s.opacity, rotated), ts, base);
+            fill_rects(pm, &rects, 0, &paint(&s.color, s.opacity, edge_aa), ts, base);
         }
         ShapeKind::Triangle | ShapeKind::Chevron => {
             let (l, r, top, bottom) = (x0 as f32, (x0 + w) as f32, y0 as f32, (y0 + h) as f32);
@@ -156,15 +158,15 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, c: i32, base: Transform) {
             let stroke = |width: f32| Stroke { width, line_join: tiny_skia::LineJoin::Miter, ..Stroke::default() };
             if filled {
                 if o > 0 {
-                    pm.stroke_path(&path, &paint(&s.outline.color, s.outline.opacity, true), &stroke(2.0 * o as f32), base.pre_concat(ts), None);
-                    pm.fill_path(&path, &paint(&s.outline.color, s.outline.opacity, true), FillRule::Winding, base.pre_concat(ts), None);
+                    pm.stroke_path(&path, &paint(&s.outline.color, s.outline.opacity, aa), &stroke(2.0 * o as f32), base.pre_concat(ts), None);
+                    pm.fill_path(&path, &paint(&s.outline.color, s.outline.opacity, aa), FillRule::Winding, base.pre_concat(ts), None);
                 }
-                pm.fill_path(&path, &paint(&s.color, s.opacity, true), FillRule::Winding, base.pre_concat(ts), None);
+                pm.fill_path(&path, &paint(&s.color, s.opacity, aa), FillRule::Winding, base.pre_concat(ts), None);
             } else {
                 if o > 0 {
-                    pm.stroke_path(&path, &paint(&s.outline.color, s.outline.opacity, true), &stroke(t as f32 + 2.0 * o as f32), base.pre_concat(ts), None);
+                    pm.stroke_path(&path, &paint(&s.outline.color, s.outline.opacity, aa), &stroke(t as f32 + 2.0 * o as f32), base.pre_concat(ts), None);
                 }
-                pm.stroke_path(&path, &paint(&s.color, s.opacity, true), &stroke(t as f32), base.pre_concat(ts), None);
+                pm.stroke_path(&path, &paint(&s.color, s.opacity, aa), &stroke(t as f32), base.pre_concat(ts), None);
             }
         }
     }
@@ -184,14 +186,15 @@ pub fn render_scaled(d: &Design, k: u32) -> Image {
     let n = (2 * r + 1) as u32;
     let c = r;
     let mut out = Pixmap::new(n * k, n * k).expect("size");
+    let aa = d.smooth || k > 1;
     for layer in visible {
         // each layer on its own, then stacked: see paint()
         let mut pm = Pixmap::new(n * k, n * k).expect("size");
         match layer {
-            Layer::Lines(l) => draw_lines(&mut pm, l, c, base),
-            Layer::Dot(x) => draw_dot(&mut pm, x, c, base),
-            Layer::Circle(x) => draw_circle(&mut pm, x, c, base),
-            Layer::Shape(x) => draw_shape(&mut pm, x, c, base),
+            Layer::Lines(l) => draw_lines(&mut pm, l, c, base, aa),
+            Layer::Dot(x) => draw_dot(&mut pm, x, c, base, aa),
+            Layer::Circle(x) => draw_circle(&mut pm, x, c, base, aa),
+            Layer::Shape(x) => draw_shape(&mut pm, x, c, base, aa),
         }
         out.draw_pixmap(0, 0, pm.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
     }

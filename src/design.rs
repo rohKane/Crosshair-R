@@ -8,6 +8,8 @@ pub struct Design {
     pub name: String,
     /// 0..1, for the whole crosshair
     pub opacity: f32,
+    /// anti-aliasing on curves and rotated shapes (false = hard pixel edges)
+    pub smooth: bool,
     /// moves the whole crosshair, for games whose center isn't the screen's center
     pub offset_x: i32,
     pub offset_y: i32,
@@ -127,7 +129,7 @@ pub struct Circle {
 
 impl Default for Design {
     fn default() -> Self {
-        Design { name: "Small cross".into(), opacity: 1.0, offset_x: 0, offset_y: 0, layers: vec![Layer::Lines(Lines::default())] }
+        Design { name: "Small cross".into(), opacity: 1.0, smooth: true, offset_x: 0, offset_y: 0, layers: vec![Layer::Lines(Lines::default())] }
     }
 }
 
