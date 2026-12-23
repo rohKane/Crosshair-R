@@ -2,6 +2,12 @@
 
 <h1 align="center">Crosshair R</h1>
 
+<p align="center">
+  <img src="https://img.shields.io/github/license/rohKane/Crosshair-R" alt="MIT License">
+  <img src="https://img.shields.io/github/v/release/rohKane/Crosshair-R" alt="Latest release">
+  <img src="https://img.shields.io/github/stars/rohKane/Crosshair-R?style=social" alt="GitHub stars">
+</p>
+
 **A free, open-source alternative to Crosshair X for Windows.** A crosshair on your screen's exact center pixel, over
 any game, exclusive fullscreen included, with a designer, a library of 99 built-in crosshairs, Valorant / CS2 code
 import, per-game rules and hotkeys.
