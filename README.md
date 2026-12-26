@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo-256.png" width="128" alt="Crosshair R logo"></p>
 
-<h1 align="center">Crosshair R</h1>
+<h1 align="center">Crosshair R — Free Crosshair X Alternative</h1>
 
 <p align="center">
   <img src="https://img.shields.io/github/license/rohKane/Crosshair-R" alt="MIT License">
