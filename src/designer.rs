@@ -93,7 +93,8 @@ fn glyph_button(ui: &mut egui::Ui, glyph: &str, tip: &str, enabled: bool) -> boo
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(30.0), if enabled { Sense::click() } else { Sense::hover() });
     let p = ui.painter();
     let hot = enabled && resp.hovered();
-    p.rect_filled(rect, 7.0, if hot { CARD_HOVER } else { CARD });
+    p.rect_filled(rect, 7.0, if hot { CARD_HOVER } else { TRACK });
+    p.rect_stroke(rect, 7.0, Stroke::new(1.0_f32, if hot { LINE_STRONG } else { LINE }), StrokeKind::Inside);
     let col = if !enabled { DIM.gamma_multiply(0.4) } else if hot { TEXT } else { DIM };
     let s = Stroke::new(1.6_f32, col);
     let c = rect.center();
@@ -391,12 +392,12 @@ impl Designer {
 
     // ------------------------------------------------------------ page
 
-    pub fn ui(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+    pub fn ui(&mut self, ui: &mut egui::Ui, modal_open: bool) -> Option<Action> {
         let ctx = ui.ctx().clone();
         let mut action = None;
 
         // keyboard: undo / redo, arrows nudge the selected layer
-        if !ctx.wants_keyboard_input() {
+        if !modal_open && !ctx.wants_keyboard_input() {
             let (z, y, shift) = ctx.input(|i| (i.modifiers.command && i.key_pressed(egui::Key::Z), i.modifiers.command && i.key_pressed(egui::Key::Y), i.modifiers.shift));
             if z && shift || y {
                 self.redo();
@@ -421,67 +422,92 @@ impl Designer {
             }
         }
 
-        // title row
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Designer").font(bold(30.0)).color(TEXT));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                toggle(ui, &mut self.preview).on_hover_text("Show the crosshair you're editing on the screen while this page is open");
-                ui.label(egui::RichText::new("Preview on screen").font(semi(14.5)));
-                ui.add_space(16.0);
-                if glyph_button(ui, "redo", "Redo (Ctrl+Y)", !self.redo.is_empty()) {
-                    self.redo();
-                }
+        // Compact obsidian toolbar card: name, status, undo/redo, preview toggle, and save actions
+        glass_panel(ui, egui::Margin::symmetric(16, 11), |ui| {
+            ui.horizontal(|ui| {
+                let name_w = (ui.available_width() - 560.0).clamp(130.0, 230.0);
+                let (r, _) = ui.allocate_exact_size(Vec2::new(name_w, 34.0), Sense::hover());
+                ui.painter().rect_filled(r, 9.0, WELL);
+                ui.painter().rect_stroke(r, 9.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
+                ui.put(r.shrink2(Vec2::new(11.0, 6.0)), egui::TextEdit::singleline(&mut self.design.name).frame(false).font(semi(14.5)).hint_text("Crosshair name"));
+                ui.add_space(4.0);
+                let dirty_or_new = self.dirty() || self.file.is_none();
+                let state = if self.file.is_none() { "Unsaved" } else if self.dirty() { "Modified" } else { "Saved" };
+                let (bg, tc) = if dirty_or_new {
+                    (Color32::from_rgb(44, 35, 16), STAR)
+                } else {
+                    (TRACK, DIM)
+                };
+                let g = ui.fonts(|f| f.layout_no_wrap(state.into(), semi(11.0), tc));
+                let (br, _) = ui.allocate_exact_size(Vec2::new(g.size().x + 14.0, 22.0), Sense::hover());
+                ui.painter().rect_filled(br, 6.0, bg);
+                ui.painter().rect_stroke(br, 6.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
+                ui.painter().galley(br.center() - g.size() / 2.0, g, tc);
+
+                ui.add_space(6.0);
                 if glyph_button(ui, "undo", "Undo (Ctrl+Z)", !self.undo.is_empty()) {
                     self.undo();
                 }
-            });
-        });
-        ui.add_space(8.0);
+                if glyph_button(ui, "redo", "Redo (Ctrl+Y)", !self.redo.is_empty()) {
+                    self.redo();
+                }
 
-        // name and save
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(Vec2::new(300.0, 38.0), Sense::hover());
-            ui.painter().rect_filled(r, 9.0, WELL);
-            ui.put(r.shrink2(Vec2::new(12.0, 8.0)), egui::TextEdit::singleline(&mut self.design.name).frame(false).font(semi(15.0)).hint_text("Name"));
-            ui.add_space(6.0);
-            let state = if self.file.is_none() { "Not saved yet" } else if self.dirty() { "Unsaved changes" } else { "Saved" };
-            ui.label(egui::RichText::new(state).color(if self.dirty() || self.file.is_none() { STAR } else { DIM }).size(13.5));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let use_btn = egui::Button::new(egui::RichText::new("Save and use").font(semi(14.5)).color(ON_ACCENT)).fill(ACCENT).min_size(Vec2::new(0.0, 38.0)).corner_radius(10);
-                if ui.add(use_btn).clicked() {
-                    action = Some(Action::Save { and_use: true });
-                }
-                let save = egui::Button::new(egui::RichText::new("Save").font(semi(14.5))).min_size(Vec2::new(0.0, 38.0)).corner_radius(10);
-                if ui.add_enabled(self.dirty() || self.file.is_none(), save).clicked() {
-                    action = Some(Action::Save { and_use: false });
-                }
-                let copy = egui::Button::new(egui::RichText::new("Save as copy").font(semi(14.5))).min_size(Vec2::new(0.0, 38.0)).corner_radius(10);
-                if ui.add(copy).clicked() {
-                    action = Some(Action::SaveCopy);
-                }
-                let changed = self.design != *self.discard_target();
-                let discard = egui::Button::new(egui::RichText::new("Discard changes").font(semi(14.5))).min_size(Vec2::new(0.0, 38.0)).corner_radius(10);
-                let tip = if self.file.is_some() { "Back to the saved version (Ctrl+Z brings the changes back)" } else { "Back to how it was opened (Ctrl+Z brings the changes back)" };
-                if ui.add_enabled(changed, discard).on_hover_text(tip).clicked() {
-                    self.discard();
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let use_btn = egui::Button::new(egui::RichText::new("Save & Use").font(semi(13.5)).color(ON_ACCENT)).fill(ACCENT).stroke(Stroke::NONE).min_size(Vec2::new(0.0, 34.0)).corner_radius(9);
+                    if ui.add(use_btn).clicked() {
+                        action = Some(Action::Save { and_use: true });
+                    }
+                    let save = egui::Button::new(egui::RichText::new("Save").font(semi(13.5))).min_size(Vec2::new(0.0, 34.0)).corner_radius(9);
+                    if ui.add_enabled(dirty_or_new, save).clicked() {
+                        action = Some(Action::Save { and_use: false });
+                    }
+                    let copy = egui::Button::new(egui::RichText::new("Copy").font(semi(13.5))).min_size(Vec2::new(0.0, 34.0)).corner_radius(9);
+                    if ui.add(copy).on_hover_text("Save as a new copy").clicked() {
+                        action = Some(Action::SaveCopy);
+                    }
+                    let changed = self.design != *self.discard_target();
+                    let discard = egui::Button::new(egui::RichText::new("Discard").font(semi(13.5))).min_size(Vec2::new(0.0, 34.0)).corner_radius(9);
+                    let tip = if self.file.is_some() { "Back to the saved version (Ctrl+Z brings the changes back)" } else { "Back to how it was opened (Ctrl+Z brings the changes back)" };
+                    if ui.add_enabled(changed, discard).on_hover_text(tip).clicked() {
+                        self.discard();
+                    }
+                    ui.add_space(8.0);
+                    toggle(ui, &mut self.preview).on_hover_text("Show the crosshair you're editing on the screen while this page is open");
+                    ui.label(egui::RichText::new("Preview").font(semi(13.0)).color(DIM));
+                });
             });
         });
         ui.add_space(14.0);
 
-        // layers | canvas | properties
+        // layers card | canvas | properties card
         let area = ui.available_rect_before_wrap();
-        let layers_r = Rect::from_min_size(area.min, Vec2::new(196.0, area.height()));
-        let props_r = Rect::from_min_max(Pos2::new(area.right() - 296.0, area.top()), area.max);
+        let layers_r = Rect::from_min_size(area.min, Vec2::new(212.0, area.height()));
+        let props_r = Rect::from_min_max(Pos2::new(area.right() - 314.0, area.top()), area.max);
         let canvas_r = Rect::from_min_max(Pos2::new(layers_r.right() + 14.0, area.top()), Pos2::new(props_r.left() - 14.0, area.bottom()));
         ui.allocate_rect(area, Sense::hover());
 
         let mut lu = ui.new_child(egui::UiBuilder::new().id_salt("layers").max_rect(layers_r).layout(egui::Layout::top_down(egui::Align::Min)));
-        self.layers_panel(&mut lu);
+        egui::Frame::NONE
+            .fill(CARD)
+            .corner_radius(14)
+            .stroke(Stroke::new(1.0_f32, LINE))
+            .inner_margin(egui::Margin { left: 12, right: 4, top: 12, bottom: 12 })
+            .show(&mut lu, |ui| {
+                ui.set_height(ui.available_height());
+                self.layers_panel(ui);
+            });
         self.render_if_changed(&ctx);
         self.canvas(ui, canvas_r);
         let mut pu = ui.new_child(egui::UiBuilder::new().id_salt("props").max_rect(props_r).layout(egui::Layout::top_down(egui::Align::Min)));
-        self.properties(&mut pu);
+        egui::Frame::NONE
+            .fill(CARD)
+            .corner_radius(14)
+            .stroke(Stroke::new(1.0_f32, LINE))
+            .inner_margin(egui::Margin { left: 14, right: 4, top: 14, bottom: 14 })
+            .show(&mut pu, |ui| {
+                ui.set_height(ui.available_height());
+                self.properties(ui);
+            });
 
         self.commit(&ctx);
         action
@@ -493,16 +519,17 @@ impl Designer {
         let n = self.design.layers.len();
         let list_h = (ui.available_height() - 90.0).max(80.0);
         egui::ScrollArea::vertical().id_salt("layer-list").max_height(list_h).min_scrolled_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 10, top: 0, bottom: 0 }).show(ui, |ui| {
             // top of the list = drawn last = on top
             for i in (0..n).rev() {
                 let selected = i == self.selected;
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 38.0), Sense::click());
                 let p = ui.painter();
                 if selected {
-                    p.rect_filled(rect, 9.0, ACCENT.linear_multiply(0.14));
-                    p.rect_stroke(rect, 9.0, Stroke::new(1.0_f32, ACCENT.linear_multiply(0.8)), StrokeKind::Inside);
+                    p.rect_filled(rect, 9.0, SELECTED_BG);
+                    p.rect_stroke(rect, 9.0, Stroke::new(1.0_f32, ACCENT), StrokeKind::Inside);
                 } else if resp.hovered() {
-                    p.rect_filled(rect, 9.0, CARD);
+                    p.rect_filled(rect, 9.0, CARD_HOVER);
                 }
                 // visibility
                 let eye_r = Rect::from_center_size(rect.left_center() + Vec2::new(18.0, 0.0), Vec2::splat(26.0));
@@ -540,9 +567,10 @@ impl Designer {
                 }
                 resp.on_hover_text("Click to select, double-click to rename");
             }
+            });
         });
         ui.add_space(8.0);
-        {
+        egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 8, top: 0, bottom: 0 }).show(ui, |ui| {
             let add = egui::Button::new(egui::RichText::new("+  Add layer").font(semi(14.0)).color(ON_ACCENT)).fill(ACCENT).min_size(Vec2::new(ui.available_width(), 32.0)).corner_radius(8);
             egui::menu::menu_custom_button(ui, add, |ui| {
                 ui.set_min_width(170.0);
@@ -571,7 +599,7 @@ impl Designer {
                     ui.close_menu();
                 }
             });
-        }
+        });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let n = self.design.layers.len();
@@ -603,11 +631,11 @@ impl Designer {
         let ppp = ui.ctx().pixels_per_point();
         // backdrop
         match self.backdrop {
-            Backdrop::Dark => { p.rect_filled(rect, 12.0, Color32::from_rgb(9, 10, 12)); }
-            Backdrop::Gray => { p.rect_filled(rect, 12.0, Color32::from_rgb(110, 114, 120)); }
-            Backdrop::Light => { p.rect_filled(rect, 12.0, Color32::from_rgb(232, 233, 235)); }
+            Backdrop::Dark => { p.rect_filled(rect, 14.0, Color32::from_rgb(9, 10, 14)); }
+            Backdrop::Gray => { p.rect_filled(rect, 14.0, Color32::from_rgb(110, 114, 120)); }
+            Backdrop::Light => { p.rect_filled(rect, 14.0, Color32::from_rgb(232, 233, 235)); }
             Backdrop::Checker => {
-                p.rect_filled(rect, 12.0, Color32::from_rgb(60, 62, 66));
+                p.rect_filled(rect, 14.0, Color32::from_rgb(60, 62, 66));
                 let s = 12.0;
                 let mut y = rect.top();
                 let mut row = 0;
@@ -622,6 +650,7 @@ impl Designer {
                 }
             }
         }
+        p.rect_stroke(rect, 14.0, Stroke::new(1.0_f32, LINE_STRONG), StrokeKind::Inside);
         let light = self.backdrop == Backdrop::Light;
         let z = self.zoom as f32 / ppp; // points per crosshair pixel
         // the center pixel's top-left corner, on whole screen pixels
@@ -713,8 +742,10 @@ impl Designer {
         bu.add_space(14.0);
         // right to left: this segmented control ends up left of the zoom
         segmented(&mut bu, &mut self.smooth, &[(true, "Smooth"), (false, "Pixels")]);
-        bu.label(egui::RichText::new("Canvas").font(semi(13.0)).color(text_col))
-            .on_hover_text("Zoomed-in editor preview only (the widget always draws 1:1)");
+        if bar.width() >= 420.0 {
+            bu.label(egui::RichText::new("Canvas").font(semi(13.0)).color(text_col))
+                .on_hover_text("Zoomed-in editor preview only (the widget always draws 1:1)");
+        }
         bu.add_space(14.0);
         let roomy = bar.width() > 480.0; // no room for the backdrops on a narrow canvas
         for (b, col, tip) in if roomy { vec![
@@ -736,6 +767,7 @@ impl Designer {
     fn properties(&mut self, ui: &mut egui::Ui) {
         // its own id: two scroll areas sharing one overwrite each other's state every frame (a repaint loop)
         egui::ScrollArea::vertical().id_salt("properties").auto_shrink([false, false]).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 12, top: 0, bottom: 0 }).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             if let Some(layer) = self.design.layers.get_mut(self.selected) {
                 ui.label(egui::RichText::new(layer.type_name().to_uppercase()).font(semi(11.5)).color(DIM));
@@ -833,6 +865,7 @@ impl Designer {
             prop(ui, "Offset X", |ui| slider_i32(ui, &mut self.design.offset_x, -100..=100));
             prop(ui, "Offset Y", |ui| slider_i32(ui, &mut self.design.offset_y, -100..=100));
             ui.label(egui::RichText::new("Offset moves it off the screen's center, for games whose aim point isn't centered.").size(12.5).color(DIM));
+            });
         });
     }
 }

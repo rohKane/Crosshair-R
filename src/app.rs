@@ -21,26 +21,30 @@ use crate::store::*;
 use crate::util::{data_dir, hash, wide};
 use crate::widget;
 
-// ---------------------------------------------------------------- look
+// ---------------------------------------------------------------- look (Obsidian / Linear Dark UI)
 
-pub(crate) const ACCENT: Color32 = Color32::from_rgb(244, 106, 37); // rust orange
-pub(crate) const ON_ACCENT: Color32 = Color32::from_rgb(28, 12, 4);
-pub(crate) const CHROME: Color32 = Color32::from_rgb(13, 14, 17); // sidebar and title strip
-pub(crate) const CONTENT: Color32 = Color32::from_rgb(22, 24, 28);
-pub(crate) const CARD: Color32 = Color32::from_rgb(31, 34, 39);
-pub(crate) const CARD_HOVER: Color32 = Color32::from_rgb(38, 42, 48);
-pub(crate) const WELL: Color32 = Color32::from_rgb(12, 13, 16);
-pub(crate) const LINE: Color32 = Color32::from_rgb(37, 40, 46);
-pub(crate) const TEXT: Color32 = Color32::from_rgb(232, 234, 237);
-pub(crate) const DIM: Color32 = Color32::from_rgb(142, 148, 158);
-pub(crate) const STAR: Color32 = Color32::from_rgb(250, 204, 72);
-pub(crate) const GOOD: Color32 = Color32::from_rgb(74, 222, 128);
-pub(crate) const CLOSE_RED: Color32 = Color32::from_rgb(196, 43, 28);
+pub(crate) const ACCENT: Color32 = Color32::from_rgb(249, 115, 58); // luminous rust orange
+pub(crate) const ON_ACCENT: Color32 = Color32::from_rgb(24, 10, 4);
+pub(crate) const CHROME: Color32 = Color32::from_rgb(8, 9, 12); // obsidian base & top bar
+pub(crate) const CARD: Color32 = Color32::from_rgb(20, 23, 31);
+pub(crate) const CARD_HOVER: Color32 = Color32::from_rgb(28, 33, 45);
+pub(crate) const TRACK: Color32 = Color32::from_rgb(14, 16, 22); // dark pill/segmented container
+pub(crate) const NAV_ACTIVE: Color32 = Color32::from_rgb(31, 37, 50);
+pub(crate) const SELECTED_BG: Color32 = Color32::from_rgb(38, 22, 16); // subtle deep rust tint
+pub(crate) const WELL: Color32 = Color32::from_rgb(11, 13, 18);
+pub(crate) const LINE: Color32 = Color32::from_rgb(33, 37, 48);
+pub(crate) const LINE_STRONG: Color32 = Color32::from_rgb(52, 58, 74);
+pub(crate) const TEXT: Color32 = Color32::from_rgb(243, 245, 248);
+pub(crate) const DIM: Color32 = Color32::from_rgb(154, 163, 178);
+pub(crate) const MUTED: Color32 = Color32::from_rgb(103, 112, 130);
+pub(crate) const STAR: Color32 = Color32::from_rgb(251, 191, 36);
+pub(crate) const GOOD: Color32 = Color32::from_rgb(62, 224, 130);
+pub(crate) const DANGER: Color32 = Color32::from_rgb(248, 113, 113);
+pub(crate) const CLOSE_RED: Color32 = Color32::from_rgb(220, 38, 38);
 
-const SIDEBAR_W: f32 = 228.0;
-const TITLE_H: f32 = 40.0;
-const CARD_W: f32 = 168.0;
-const CARD_H: f32 = 152.0;
+pub(crate) const TOPBAR_H: f32 = 54.0;
+const CARD_W: f32 = 176.0;
+const CARD_H: f32 = 156.0;
 const GAP: f32 = 14.0;
 const EDGE: f32 = 6.0; // resize border
 
@@ -125,6 +129,9 @@ struct CrosshairApp {
     message: String,
     focused: bool,
     window_styled: bool,
+    window_bounds: Option<WindowBounds>,
+    saved_window_bounds: Option<WindowBounds>,
+    bounds_dirty_at: Option<std::time::Instant>,
     designer: Option<Designer>,
     rules: GameRules,
     games_page: GamesPage,
@@ -184,68 +191,193 @@ fn style(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 
     let mut v = egui::Visuals::dark();
-    v.panel_fill = CONTENT;
-    v.window_fill = CARD;
-    v.window_stroke = Stroke::new(1.0_f32, LINE);
+    v.panel_fill = CHROME;
+    v.window_fill = Color32::from_rgb(16, 19, 26);
+    v.window_stroke = Stroke::new(1.0_f32, LINE_STRONG);
     v.extreme_bg_color = WELL;
     v.faint_bg_color = CARD;
     v.override_text_color = Some(TEXT);
-    v.selection.bg_fill = ACCENT.linear_multiply(0.45);
+    v.selection.bg_fill = ACCENT.linear_multiply(0.35);
     v.selection.stroke = Stroke::new(1.0_f32, ACCENT);
     v.hyperlink_color = ACCENT;
-    v.window_corner_radius = CornerRadius::same(12);
-    v.menu_corner_radius = CornerRadius::same(10);
+    v.window_corner_radius = CornerRadius::same(14);
+    v.menu_corner_radius = CornerRadius::same(12);
+    v.popup_shadow = egui::epaint::Shadow {
+        offset: [0, 10],
+        blur: 28,
+        spread: 0,
+        color: Color32::from_black_alpha(150),
+    };
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-        w.corner_radius = CornerRadius::same(8);
-        w.bg_stroke = Stroke::NONE;
+        w.corner_radius = CornerRadius::same(9);
+        w.bg_stroke = Stroke::new(1.0_f32, LINE);
     }
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, LINE);
-    v.widgets.inactive.weak_bg_fill = CARD;
-    v.widgets.inactive.bg_fill = CARD;
-    v.widgets.hovered.weak_bg_fill = CARD_HOVER;
-    v.widgets.hovered.bg_fill = CARD_HOVER;
-    v.widgets.active.weak_bg_fill = ACCENT.linear_multiply(0.6);
-    v.widgets.open.weak_bg_fill = CARD_HOVER;
+    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(24, 28, 38);
+    v.widgets.inactive.bg_fill = Color32::from_rgb(44, 51, 66);
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(33, 39, 52);
+    v.widgets.hovered.bg_fill = Color32::from_rgb(66, 76, 98);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, LINE_STRONG);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(46, 32, 26);
+    v.widgets.active.bg_fill = Color32::from_rgb(90, 102, 128);
+    v.widgets.open.weak_bg_fill = Color32::from_rgb(33, 39, 52);
+    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, LINE_STRONG);
     ctx.set_visuals(v);
     ctx.style_mut(|s| {
         s.spacing.item_spacing = Vec2::new(8.0, 8.0);
         s.spacing.button_padding = Vec2::new(14.0, 7.0);
-        s.spacing.menu_margin = egui::Margin::same(6);
-        // floating scrollbars take no width, so content can't flip between fitting and not (a repaint loop)
-        s.spacing.scroll = egui::style::ScrollStyle::floating();
-        s.text_styles.insert(egui::TextStyle::Body, body(14.5));
-        s.text_styles.insert(egui::TextStyle::Button, body(14.5));
+        s.spacing.menu_margin = egui::Margin::same(8);
+        s.spacing.menu_spacing = 6.0;
+        // Sleek Obsidian floating scrollbars: invisible until hovered/scrolling, dark slate thumb, zero layout shift.
+        s.spacing.scroll = egui::style::ScrollStyle {
+            floating: true,
+            bar_width: 6.0,
+            handle_min_length: 28.0,
+            bar_inner_margin: 4.0,
+            bar_outer_margin: 2.0,
+            floating_width: 4.0,
+            floating_allocated_width: 0.0,
+            foreground_color: false,
+            dormant_background_opacity: 0.0,
+            active_background_opacity: 0.0,
+            interact_background_opacity: 0.0,
+            dormant_handle_opacity: 0.0,
+            active_handle_opacity: 0.85,
+            interact_handle_opacity: 1.0,
+        };
+        s.text_styles.insert(egui::TextStyle::Body, body(14.0));
+        s.text_styles.insert(egui::TextStyle::Button, body(14.0));
         s.text_styles.insert(egui::TextStyle::Heading, bold(22.0));
     });
+}
+
+/// Obsidian glass card container with 1px crisp hairline border.
+pub(crate) fn glass_panel(ui: &mut egui::Ui, pad: egui::Margin, body: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::NONE
+        .fill(CARD)
+        .corner_radius(14)
+        .stroke(Stroke::new(1.0_f32, LINE))
+        .inner_margin(pad)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            body(ui);
+        });
+}
+
+fn menu_section(ui: &mut egui::Ui, title: &str) {
+    let w = ui.available_width();
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w, 20.0), Sense::hover());
+    ui.painter().text(Pos2::new(r.left() + 10.0, r.center().y + 1.0), Align2::LEFT_CENTER, title, semi(10.5), MUTED);
+}
+
+fn menu_sep(ui: &mut egui::Ui) {
+    let w = ui.available_width();
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w, 11.0), Sense::hover());
+    ui.painter().hline((r.left() + 6.0)..=(r.right() - 6.0), r.center().y, Stroke::new(1.0_f32, LINE));
+}
+
+fn menu_tip(ui: &mut egui::Ui, text: &str) {
+    ui.add_space(4.0);
+    egui::Frame::NONE
+        .fill(TRACK)
+        .corner_radius(8)
+        .stroke(Stroke::new(1.0_f32, LINE))
+        .inner_margin(egui::Margin::symmetric(10, 7))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(egui::RichText::new(text).font(body(11.5)).color(DIM));
+        });
+}
+
+fn menu_item(ui: &mut egui::Ui, title: &str, hint: &str, danger: bool, enabled: bool) -> egui::Response {
+    let w = ui.available_width();
+    let h = if hint.is_empty() { 32.0 } else { 44.0 };
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(w, h), if enabled { Sense::click() } else { Sense::hover() });
+    let resp = if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
+    let hot = enabled && resp.hovered();
+    let p = ui.painter();
+    if hot {
+        let fill = if danger { Color32::from_rgb(48, 22, 26) } else { CARD_HOVER };
+        p.rect_filled(r, 8.0, fill);
+    }
+    let tc = if !enabled {
+        MUTED
+    } else if danger {
+        DANGER
+    } else if hot {
+        Color32::WHITE
+    } else {
+        TEXT
+    };
+    if hint.is_empty() {
+        p.text(Pos2::new(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, title, semi(13.0), tc);
+    } else {
+        p.text(Pos2::new(r.left() + 10.0, r.center().y - 7.5), Align2::LEFT_CENTER, title, semi(13.0), tc);
+        p.text(Pos2::new(r.left() + 10.0, r.center().y + 8.5), Align2::LEFT_CENTER, hint, body(11.5), if hot { DIM } else { MUTED });
+    }
+    resp
+}
+
+/// Smooth premultiplied radial glow (no outer fringe/seam in egui GL shaders).
+fn paint_radial_glow(p: &egui::Painter, center: Pos2, rx: f32, ry: f32, premul_center: Color32) {
+    let segs = 32usize;
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(center, premul_center);
+    for i in 0..=segs {
+        let a = std::f32::consts::TAU * (i as f32) / (segs as f32);
+        mesh.colored_vertex(Pos2::new(center.x + rx * a.cos(), center.y + ry * a.sin()), Color32::TRANSPARENT);
+    }
+    for i in 0..segs {
+        mesh.add_triangle(0, (i + 1) as u32, (i + 2) as u32);
+    }
+    p.add(egui::Shape::mesh(mesh));
+}
+
+fn paint_ambient_bg(p: &egui::Painter, rect: Rect) {
+    p.rect_filled(rect, 0.0, CHROME);
+    paint_radial_glow(
+        p,
+        Pos2::new(rect.left() + rect.width() * 0.16, rect.top() - 20.0),
+        rect.width() * 0.50,
+        320.0,
+        Color32::from_rgba_premultiplied(36, 16, 8, 36),
+    );
+    paint_radial_glow(
+        p,
+        Pos2::new(rect.left() + rect.width() * 0.86, rect.top() - 30.0),
+        rect.width() * 0.44,
+        300.0,
+        Color32::from_rgba_premultiplied(10, 18, 34, 34),
+    );
 }
 
 // ---------------------------------------------------------------- small drawn widgets and icons
 
 /// An on/off switch
 pub(crate) fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
-    let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(44.0, 24.0), Sense::click());
+    let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(42.0, 23.0), Sense::click());
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();
     }
     let t = ui.ctx().animate_bool_responsive(resp.id, *on);
     let r = rect.height() / 2.0;
-    let fill = if *on { ACCENT } else { Color32::from_rgb(64, 68, 76) };
+    let fill = if *on { ACCENT } else { Color32::from_rgb(44, 50, 64) };
     ui.painter().rect_filled(rect, r, fill);
     let x = egui::lerp((rect.left() + r)..=(rect.right() - r), t);
-    ui.painter().circle_filled(Pos2::new(x, rect.center().y), r - 4.0, if *on { ON_ACCENT } else { Color32::WHITE });
+    ui.painter().circle_filled(Pos2::new(x, rect.center().y), r - 3.5, if *on { ON_ACCENT } else { Color32::WHITE });
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A row of options, the chosen one filled with the accent color
 pub(crate) fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options: &[(T, &str)]) -> bool {
-    let font = semi(14.0);
-    let pad = Vec2::new(14.0, 0.0);
+    let font = semi(13.5);
+    let pad = Vec2::new(13.0, 0.0);
     let h = 34.0;
     let widths: Vec<f32> = options.iter().map(|(_, l)| ui.fonts(|f| f.layout_no_wrap(l.to_string(), font.clone(), TEXT).size().x) + pad.x * 2.0).collect();
     let total = widths.iter().sum::<f32>() + 8.0;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(total, h), Sense::hover());
-    ui.painter().rect_filled(rect, 9.0, WELL);
+    ui.painter().rect_filled(rect, 10.0, TRACK);
+    ui.painter().rect_stroke(rect, 10.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
     let mut x = rect.left() + 4.0;
     let mut changed = false;
     for ((v, label), w) in options.iter().zip(widths) {
@@ -255,9 +387,10 @@ pub(crate) fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, o
         if selected {
             ui.painter().rect_filled(r, 7.0, ACCENT);
         } else if resp.hovered() {
-            ui.painter().rect_filled(r, 7.0, CARD);
+            ui.painter().rect_filled(r, 7.0, CARD_HOVER);
         }
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, *label, font.clone(), if selected { ON_ACCENT } else { TEXT });
+        let col = if selected { ON_ACCENT } else if resp.hovered() { TEXT } else { DIM };
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, *label, font.clone(), col);
         if resp.clicked() && !selected {
             *value = *v;
             changed = true;
@@ -363,8 +496,13 @@ fn preview_texture(ctx: &egui::Context, id: &str, d: &Design, k: u32) -> (Textur
 
 fn draw_preview(ui: &egui::Ui, p: &egui::Painter, area: Rect, item: &Item, max_scale: u32) {
     let ppp = ui.ctx().pixels_per_point();
-    let fit = ((area.width().min(area.height()) * ppp) / item.w.max(item.h) as f32).floor() as u32;
-    let scale = fit.clamp(1, max_scale) as f32;
+    let area_px = area.width().min(area.height()) * ppp;
+    let max_dim = item.w.max(item.h).max(1) as f32;
+    let scale = if max_dim > area_px {
+        (area_px / max_dim).max(0.1)
+    } else {
+        (area_px / max_dim).floor().clamp(1.0, max_scale as f32)
+    };
     let size = Vec2::new(item.w as f32 * scale / ppp, item.h as f32 * scale / ppp);
     let min = area.center() - size / 2.0;
     let min = Pos2::new((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp);
@@ -433,7 +571,7 @@ fn style_window(frame: &eframe::Frame) {
     unsafe {
         let corner = DWMWCP_ROUND;
         DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE as _, &corner as *const _ as *const _, 4);
-        let border: u32 = 0x002E2A26; // COLORREF (BGR) of rgb(38, 42, 46)
+        let border: u32 = 0x002E241E; // COLORREF (BGR) of obsidian rgb(30, 36, 46)
         DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR as _, &border as *const _ as *const _, 4);
         let dark: i32 = 1;
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as _, &dark as *const _ as *const _, 4);
@@ -478,6 +616,9 @@ impl CrosshairApp {
             message: String::new(),
             focused: true,
             window_styled: false,
+            window_bounds: load_window_bounds(),
+            saved_window_bounds: load_window_bounds(),
+            bounds_dirty_at: None,
             designer: None,
             rules: load_rules(),
             games_page: GamesPage::default(),
@@ -816,6 +957,63 @@ impl CrosshairApp {
         self.message = if and_use { format!("Saved \"{target}\" and using it.") } else { format!("Saved \"{target}\".") };
     }
 
+    /// Remembers the window's position, size, and maximized state (debounced, 0% idle CPU).
+    fn track_window_bounds(&mut self, ctx: &egui::Context) {
+        let vp = ctx.input(|i| i.viewport().clone());
+        if vp.minimized.unwrap_or(false) {
+            return;
+        }
+        let maximized = vp.maximized.unwrap_or(false);
+        let mut next = self.window_bounds.unwrap_or(WindowBounds {
+            x: 120.0,
+            y: 80.0,
+            width: 1260.0,
+            height: 800.0,
+            maximized: false,
+        });
+        if maximized {
+            next.maximized = true;
+        } else {
+            let Some(outer) = vp.outer_rect else { return };
+            let size = vp.inner_rect.map(|r| r.size()).unwrap_or_else(|| outer.size());
+            if size.x < 980.0
+                || size.y < 600.0
+                || !outer.min.x.is_finite()
+                || !outer.min.y.is_finite()
+                || outer.min.x < -10000.0
+                || outer.min.y < -10000.0
+            {
+                return;
+            }
+            next = WindowBounds {
+                x: outer.min.x.round(),
+                y: outer.min.y.round(),
+                width: size.x.round(),
+                height: size.y.round(),
+                maximized: false,
+            };
+        }
+        if self.window_bounds != Some(next) {
+            self.window_bounds = Some(next);
+            self.bounds_dirty_at = Some(std::time::Instant::now());
+        }
+        if let (Some(at), Some(b)) = (self.bounds_dirty_at, self.window_bounds) {
+            if self.saved_window_bounds == Some(b) {
+                self.bounds_dirty_at = None;
+            } else {
+                let delay = std::time::Duration::from_millis(450);
+                let dragging = ctx.input(|i| i.pointer.any_down());
+                if !dragging && at.elapsed() >= delay {
+                    save_window_bounds(&b);
+                    self.saved_window_bounds = Some(b);
+                    self.bounds_dirty_at = None;
+                } else {
+                    ctx.request_repaint_after(delay.saturating_sub(at.elapsed()).max(std::time::Duration::from_millis(60)));
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------ window frame
 
     /// Resizing from the window's edges (it has no Windows frame to grab).
@@ -852,13 +1050,23 @@ impl CrosshairApp {
     }
 
     /// A drag area that moves the window; double-click maximizes.
-    fn drag_area(ui: &egui::Ui, rect: Rect) {
+    fn drag_area(ui: &egui::Ui, mut rect: Rect) {
+        let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+        if !max {
+            let screen = ui.ctx().screen_rect();
+            rect = Rect::from_min_max(
+                Pos2::new(rect.left().max(screen.left() + EDGE), rect.top().max(screen.top() + EDGE)),
+                Pos2::new(rect.right().min(screen.right() - EDGE), rect.bottom()),
+            );
+        }
+        if rect.width() <= 1.0 || rect.height() <= 1.0 {
+            return;
+        }
         let resp = ui.interact(rect, ui.id().with("drag").with(rect.min.x as i32), Sense::click_and_drag());
         if resp.drag_started_by(egui::PointerButton::Primary) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
         }
         if resp.double_clicked() {
-            let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
         }
     }
@@ -867,20 +1075,28 @@ impl CrosshairApp {
     fn window_buttons(ui: &mut egui::Ui, strip: Rect) -> f32 {
         let ctx = ui.ctx().clone();
         let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-        let w = 48.0;
+        let w = 44.0;
         let mut x = strip.right();
         for which in [2, 1, 0] {
             x -= w;
-            let r = Rect::from_min_size(Pos2::new(x, strip.top()), Vec2::new(w, TITLE_H));
-            let resp = ui.interact(r, ui.id().with(("winbtn", which)), Sense::click());
+            let r = Rect::from_min_size(Pos2::new(x, strip.top()), Vec2::new(w, strip.height()));
+            let hit = if max {
+                r
+            } else {
+                Rect::from_min_max(
+                    Pos2::new(r.left(), r.top() + EDGE),
+                    Pos2::new(if which == 2 { r.right() - EDGE } else { r.right() }, r.bottom()),
+                )
+            };
+            let resp = ui.interact(hit, ui.id().with(("winbtn", which)), Sense::click());
             let hot = resp.hovered();
             let p = ui.painter();
             if hot {
-                p.rect_filled(r, 0.0, if which == 2 { CLOSE_RED } else { CARD });
+                p.rect_filled(r, 0.0, if which == 2 { CLOSE_RED } else { CARD_HOVER });
             }
             let c = r.center();
             let col = if hot { Color32::WHITE } else { DIM };
-            let s = Stroke::new(1.0_f32, col);
+            let s = Stroke::new(1.1_f32, col);
             match which {
                 0 => {
                     p.line_segment([Pos2::new(c.x - 5.0, c.y + 0.5), Pos2::new(c.x + 5.0, c.y + 0.5)], s);
@@ -891,12 +1107,12 @@ impl CrosshairApp {
                         p.line_segment([Pos2::new(c.x - 2.0, c.y - 4.5), Pos2::new(c.x + 4.5, c.y - 4.5)], s);
                         p.line_segment([Pos2::new(c.x + 4.5, c.y - 4.5), Pos2::new(c.x + 4.5, c.y + 2.0)], s);
                     } else {
-                        p.rect_stroke(Rect::from_center_size(c, Vec2::splat(10.0)), 1.5, s, StrokeKind::Middle);
+                        p.rect_stroke(Rect::from_center_size(c, Vec2::splat(9.5)), 1.5, s, StrokeKind::Middle);
                     }
                 }
                 _ => {
-                    p.line_segment([c + Vec2::new(-5.0, -5.0), c + Vec2::new(5.0, 5.0)], s);
-                    p.line_segment([c + Vec2::new(5.0, -5.0), c + Vec2::new(-5.0, 5.0)], s);
+                    p.line_segment([c + Vec2::new(-4.5, -4.5), c + Vec2::new(4.5, 4.5)], s);
+                    p.line_segment([c + Vec2::new(4.5, -4.5), c + Vec2::new(-4.5, 4.5)], s);
                 }
             }
             if resp.clicked() {
@@ -910,109 +1126,202 @@ impl CrosshairApp {
         w * 3.0
     }
 
-    // ------------------------------------------------------------ sidebar
+    // ------------------------------------------------------------ unified frameless top bar (Switchblade style)
 
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let full = ui.max_rect();
-        Self::drag_area(ui, Rect::from_min_size(full.min, Vec2::new(full.width(), 92.0)));
-        // brand: our mark and name
-        let logo = self.logo.get_or_insert_with(|| {
-            ui.ctx().load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([64, 64], LOGO), egui::TextureOptions::LINEAR)
-        }).id();
+    fn topbar(&mut self, ui: &mut egui::Ui, modal_open: bool) {
+        let strip = ui.max_rect();
         let p = ui.painter();
-        let mark = full.min + Vec2::new(36.0, 46.0);
-        p.image(logo, Rect::from_center_size(mark, Vec2::splat(34.0)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-        p.text(mark + Vec2::new(26.0, -9.0), Align2::LEFT_CENTER, "Crosshair R", bold(21.0), TEXT);
-        p.text(mark + Vec2::new(27.0, 11.0), Align2::LEFT_CENTER, "for Xbox Game Bar", body(12.0), DIM);
+        p.rect_filled(strip, 0.0, Color32::from_rgb(10, 11, 15));
+        p.hline(strip.x_range(), strip.bottom() - 0.5, Stroke::new(1.0_f32, LINE));
 
-        ui.add_space(100.0);
-        let pages = [
-            (Page::Crosshairs, Icon::Crosshair, "Crosshairs", ""),
-            (Page::Designer, Icon::Designer, "Designer", ""),
-            (Page::Games, Icon::Games, "Games", ""),
-            (Page::Keybinds, Icon::Keybinds, "Keybinds", ""),
-            (Page::Settings, Icon::Settings, "Settings", ""),
+        // Right-aligned window controls first so we know remaining space
+        let win_w = Self::window_buttons(ui, strip);
+        let right_edge = strip.right() - win_w - 10.0;
+
+        // Left: brand lockup (logo + title), draggable
+        let logo = self
+            .logo
+            .get_or_insert_with(|| {
+                ui.ctx().load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([64, 64], LOGO), egui::TextureOptions::LINEAR)
+            })
+            .id();
+        let brand_r = Rect::from_min_size(strip.min, Vec2::new(148.0, strip.height()));
+        Self::drag_area(ui, brand_r);
+        let p = ui.painter();
+        let mark = Pos2::new(strip.left() + 30.0, strip.center().y);
+        p.image(logo, Rect::from_center_size(mark, Vec2::splat(28.0)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+        p.text(Pos2::new(mark.x + 22.0, strip.center().y - 1.0), Align2::LEFT_CENTER, "Crosshair R", bold(15.5), TEXT);
+
+        // Segmented top navigation pill container
+        let nav_x = brand_r.right() + 10.0;
+        let pages: [(Page, Icon, &str, Option<usize>); 5] = [
+            (Page::Crosshairs, Icon::Crosshair, "Crosshairs", Some(self.items.len())),
+            (Page::Designer, Icon::Designer, "Designer", None),
+            (Page::Games, Icon::Games, "Games", Some(self.rules.rules.len())),
+            (Page::Keybinds, Icon::Keybinds, "Keybinds", None),
+            (Page::Settings, Icon::Settings, "Settings", None),
         ];
-        for (page, ic, label, tag) in pages {
+        let nav_h = 36.0;
+        let nav_top = strip.center().y - nav_h / 2.0;
+        let mut widths = Vec::with_capacity(pages.len());
+        for (_, _, label, count) in &pages {
+            let lw = ui.fonts(|f| f.layout_no_wrap((*label).to_string(), semi(13.0), TEXT).size().x);
+            let cw = count.map_or(0.0, |n| ui.fonts(|f| f.layout_no_wrap(n.to_string(), semi(11.0), MUTED).size().x) + 7.0);
+            widths.push(32.0 + lw + cw + 10.0);
+        }
+        let nav_total_w = widths.iter().sum::<f32>() + (pages.len() as f32 - 1.0) * 2.0 + 6.0;
+        let nav_rect = Rect::from_min_size(Pos2::new(nav_x, nav_top), Vec2::new(nav_total_w, nav_h));
+        let p = ui.painter();
+        p.rect_filled(nav_rect, 10.0, TRACK);
+        p.rect_stroke(nav_rect, 10.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
+
+        let mut x = nav_rect.left() + 3.0;
+        for ((page, ic, label, count), w) in pages.into_iter().zip(widths) {
+            let r = Rect::from_min_size(Pos2::new(x, nav_rect.top() + 3.0), Vec2::new(w, nav_h - 6.0));
+            let sense = if modal_open { Sense::hover() } else { Sense::click() };
+            let resp = ui.interact(r, ui.id().with(("topnav", label)), sense);
+            let resp = if modal_open { resp } else { resp.on_hover_cursor(egui::CursorIcon::PointingHand) };
             let selected = self.page == page;
-            let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
-            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+            let hovered = !modal_open && resp.hovered();
             let p = ui.painter();
             if selected {
-                p.rect_filled(rect, 10.0, CONTENT);
-                p.rect_filled(Rect::from_min_size(rect.min + Vec2::new(0.0, 13.0), Vec2::new(3.0, 20.0)), 2.0, ACCENT);
-            } else if resp.hovered() {
-                p.rect_filled(rect, 10.0, Color32::from_rgb(19, 21, 25));
+                p.rect_filled(r, 7.0, NAV_ACTIVE);
+                p.rect_stroke(r, 7.0, Stroke::new(1.0_f32, LINE_STRONG), StrokeKind::Inside);
+            } else if hovered {
+                p.rect_filled(r, 7.0, CARD_HOVER);
             }
-            let color = if selected { TEXT } else { DIM };
-            icon(p, rect.left_center() + Vec2::new(26.0, 0.0), ic, if selected { ACCENT } else { color });
-            p.text(rect.left_center() + Vec2::new(48.0, 0.0), Align2::LEFT_CENTER, label, if selected { semi(15.5) } else { body(15.5) }, color);
-            if !tag.is_empty() {
-                let g = p.layout_no_wrap(tag.to_string(), body(11.0), DIM);
-                let tr = Rect::from_min_size(Pos2::new(rect.right() - 12.0 - g.size().x - 14.0, rect.center().y - 10.0), Vec2::new(g.size().x + 14.0, 20.0));
-                p.rect_filled(tr, 10.0, CARD);
-                p.galley(tr.center() - g.size() / 2.0, g, DIM);
+            let ic_col = if selected { ACCENT } else if hovered { TEXT } else { DIM };
+            let txt_col = if selected { Color32::WHITE } else if hovered { TEXT } else { DIM };
+            icon(p, Pos2::new(r.left() + 16.0, r.center().y), ic, ic_col);
+            let galley = p.layout_no_wrap(label.to_string(), if selected { semi(13.0) } else { body(13.0) }, txt_col);
+            let text_x = r.left() + 30.0;
+            let text_w = galley.size().x;
+            p.galley(Pos2::new(text_x, r.center().y - galley.size().y / 2.0), galley, txt_col);
+            if let Some(n) = count {
+                p.text(
+                    Pos2::new(text_x + text_w + 6.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    n.to_string(),
+                    semi(11.0),
+                    if selected { ACCENT } else { MUTED },
+                );
             }
-            if resp.clicked() {
+            if !modal_open && resp.clicked() {
+                self.keys_page.cancel_capture();
+                self.games_page.close_picker();
                 if page == Page::Designer && self.designer.is_none() {
                     self.edit(&self.settings.active.clone());
                 } else {
                     self.page = page;
                 }
             }
-            ui.add_space(2.0);
+            x += w + 2.0;
         }
 
-        // bottom: the crosshair in use, and the version
-        let card = Rect::from_min_max(Pos2::new(full.left(), full.bottom() - 84.0), Pos2::new(full.right(), full.bottom() - 16.0));
-        let p = ui.painter();
-        p.rect_filled(card, 12.0, CONTENT);
-        let well = Rect::from_min_size(card.min + Vec2::new(12.0, 12.0), Vec2::splat(44.0));
-        p.rect_filled(well, 8.0, WELL);
-        if let Some(it) = self.items.iter().find(|i| i.name == self.settings.active) {
-            draw_preview(ui, ui.painter(), well.shrink(4.0), it, 2);
-            p.text(Pos2::new(well.right() + 12.0, well.top() + 12.0), Align2::LEFT_CENTER, shorten(&it.name, 16), semi(14.0), TEXT);
+        // Right side: always keep quick On/Off toggle visible; show active crosshair pill when space allows
+        let toggle_w = 42.0;
+        let tog_x = right_edge - toggle_w;
+        let active_name = shorten(&self.settings.active, 16);
+        let name_w = ui.fonts(|f| f.layout_no_wrap(active_name.clone(), semi(12.5), TEXT).size().x);
+        let pill_w = (47.0 + name_w + 14.0).clamp(116.0, 210.0);
+        let pill_x = tog_x - 10.0 - pill_w;
+        let show_pill = pill_x >= nav_rect.right() + 14.0;
+
+        // Draggable spacer between nav and leftmost right-side control
+        let right_start = if show_pill { pill_x } else { tog_x };
+        if right_start > nav_rect.right() + 10.0 {
+            Self::drag_area(ui, Rect::from_min_max(Pos2::new(nav_rect.right() + 4.0, strip.top()), Pos2::new(right_start - 6.0, strip.bottom())));
         }
-        let (dot, line) = if !self.settings.enabled { (DIM, "Hidden") } else { (GOOD, "Showing") };
-        p.circle_filled(Pos2::new(well.right() + 16.0, well.bottom() - 11.0), 3.5, dot);
-        p.text(Pos2::new(well.right() + 25.0, well.bottom() - 11.0), Align2::LEFT_CENTER, format!("{line} · v{}", env!("CARGO_PKG_VERSION")), body(12.5), DIM);
+
+        if show_pill {
+            let pill_r = Rect::from_min_size(Pos2::new(pill_x, strip.center().y - 16.0), Vec2::new(pill_w, 32.0));
+            let pill_sense = if modal_open { Sense::hover() } else { Sense::click() };
+            let pill_resp = ui.interact(pill_r, ui.id().with("active-pill"), pill_sense);
+            let pill_resp = if modal_open { pill_resp } else { pill_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Current active crosshair") };
+            let hot = !modal_open && pill_resp.hovered();
+            let p = ui.painter();
+            p.rect_filled(pill_r, 16.0, if hot { CARD_HOVER } else { CARD });
+            p.rect_stroke(pill_r, 16.0, Stroke::new(1.0_f32, if hot { LINE_STRONG } else { LINE }), StrokeKind::Inside);
+
+            let thumb = Rect::from_center_size(Pos2::new(pill_r.left() + 17.0, pill_r.center().y), Vec2::splat(22.0));
+            p.rect_filled(thumb, 11.0, WELL);
+            if let Some(it) = self.items.iter().find(|i| i.name == self.settings.active) {
+                let tp = ui.painter_at(thumb);
+                draw_preview(ui, &tp, thumb.shrink(2.0), it, 1);
+            }
+            let dot_col = if self.settings.enabled { GOOD } else { MUTED };
+            let dot_c = Pos2::new(thumb.right() + 10.0, pill_r.center().y);
+            if self.settings.enabled {
+                p.circle_filled(dot_c, 5.5, Color32::from_rgba_premultiplied(12, 44, 26, 48));
+            }
+            p.circle_filled(dot_c, 3.3, dot_col);
+            let text_clip = Rect::from_min_max(Pos2::new(dot_c.x + 7.0, pill_r.top()), Pos2::new(pill_r.right() - 8.0, pill_r.bottom()));
+            ui.painter_at(text_clip).text(Pos2::new(dot_c.x + 9.0, pill_r.center().y), Align2::LEFT_CENTER, active_name, semi(12.5), TEXT);
+            if !modal_open && pill_resp.clicked() {
+                self.keys_page.cancel_capture();
+                self.games_page.close_picker();
+                self.page = Page::Crosshairs;
+            }
+        }
+
+        // Quick global On/Off toggle right beside the window buttons
+        if tog_x > nav_rect.right() + 6.0 {
+            let tog_r = Rect::from_min_size(Pos2::new(tog_x, strip.center().y - 11.5), Vec2::new(toggle_w, 23.0));
+            let mut s = self.settings.clone();
+            let mut tu = ui.new_child(egui::UiBuilder::new().max_rect(tog_r).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            tu.add_enabled_ui(!modal_open, |ui| {
+                toggle(ui, &mut s.enabled).on_hover_text("Toggle crosshair visibility on/off");
+            });
+            self.set_settings(s);
+        }
     }
 
-    // ------------------------------------------------------------ page header
+    // ------------------------------------------------------------ page header & status pills
 
-    /// The page's big title, a status line, and the display controls on the right.
-    fn header(&mut self, ui: &mut egui::Ui, title: &str) {
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.label(egui::RichText::new(title).font(bold(30.0)).color(TEXT));
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 18.0;
-                    for (good, text) in self.status_line() {
-                        let (r, _) = ui.allocate_exact_size(Vec2::new(8.0, 18.0), Sense::hover());
-                        if good {
-                            ui.painter().circle_filled(r.center(), 4.0, GOOD);
-                        } else {
-                            ui.painter().circle_stroke(r.center(), 3.5, Stroke::new(1.2_f32, DIM));
-                        }
-                        ui.add_space(-12.0);
-                        ui.label(egui::RichText::new(text).color(DIM).size(14.0));
-                    }
-                });
-                if self.settings.mode == Mode::GameBar && (self.widget_needed() || self.widget_job.is_some()) && crate::install::packed() {
-                    ui.add_space(6.0);
-                    self.widget_button(ui);
+    fn status_pills(&self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(7.0, 4.0);
+            for (good, text) in self.status_line() {
+                let font = semi(11.5);
+                let tw = ui.fonts(|f| f.layout_no_wrap(text.clone(), font.clone(), TEXT).size().x);
+                let (r, _) = ui.allocate_exact_size(Vec2::new(tw + 24.0, 23.0), Sense::hover());
+                let p = ui.painter();
+                let (bg, stroke, tc) = if good {
+                    (Color32::from_rgb(16, 40, 28), Color32::from_rgb(32, 92, 58), Color32::from_rgb(134, 239, 172))
+                } else {
+                    (Color32::from_rgb(20, 24, 33), LINE, DIM)
+                };
+                p.rect_filled(r, 11.5, bg);
+                p.rect_stroke(r, 11.5, Stroke::new(1.0_f32, stroke), StrokeKind::Inside);
+                let dc = Pos2::new(r.left() + 10.0, r.center().y);
+                if good {
+                    p.circle_filled(dc, 3.0, GOOD);
+                } else {
+                    p.circle_stroke(dc, 2.8, Stroke::new(1.1_f32, MUTED));
                 }
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut s = self.settings.clone();
-                toggle(ui, &mut s.enabled).on_hover_text("Show or hide the crosshair");
-                ui.label(egui::RichText::new(if s.enabled { "On" } else { "Off" }).font(semi(14.5)));
-                ui.add_space(14.0);
-                segmented(ui, &mut s.mode, &[(Mode::GameBar, "Game Bar"), (Mode::Overlay, "Overlay")]);
-                self.set_settings(s);
-            });
+                p.text(Pos2::new(dc.x + 7.0, r.center().y), Align2::LEFT_CENTER, text, font, tc);
+            }
         });
+    }
+
+    /// Compact Obsidian page header: display title, live status pills, and optional display mode selector.
+    fn header(&mut self, ui: &mut egui::Ui, title: &str, show_mode_switch: bool) {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(title).font(bold(26.0)).color(TEXT));
+            if show_mode_switch {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut s = self.settings.clone();
+                    segmented(ui, &mut s.mode, &[(Mode::GameBar, "Game Bar"), (Mode::Overlay, "Overlay")]);
+                    self.set_settings(s);
+                });
+            }
+        });
+        ui.add_space(6.0);
+        self.status_pills(ui);
+        if self.settings.mode == Mode::GameBar && (self.widget_needed() || self.widget_job.is_some()) && crate::install::packed() {
+            ui.add_space(8.0);
+            self.widget_button(ui);
+        }
     }
 
     fn status_line(&self) -> Vec<(bool, String)> {
@@ -1036,82 +1345,204 @@ impl CrosshairApp {
     // ------------------------------------------------------------ crosshairs page
 
     fn crosshairs_page(&mut self, ui: &mut egui::Ui) {
-        self.header(ui, "Crosshairs");
-        ui.add_space(18.0);
+        // Spotlight hero card for the currently active crosshair (Switchblade style)
+        egui::Frame::NONE
+            .fill(CARD)
+            .corner_radius(16)
+            .stroke(Stroke::new(1.0_f32, LINE_STRONG))
+            .inner_margin(egui::Margin::symmetric(20, 16))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    // Active crosshair preview well
+                    let (well, well_resp) = ui.allocate_exact_size(Vec2::splat(60.0), Sense::click());
+                    let p = ui.painter();
+                    p.rect_filled(well, 12.0, WELL);
+                    p.rect_stroke(well, 12.0, Stroke::new(1.0_f32, if well_resp.hovered() { ACCENT } else { LINE_STRONG }), StrokeKind::Inside);
+                    if let Some(it) = self.items.iter().find(|i| i.name == self.settings.active) {
+                        let wp = ui.painter_at(well);
+                        draw_preview(ui, &wp, well.shrink(6.0), it, 4);
+                    }
+                    if well_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Edit active crosshair in Designer").clicked() {
+                        let name = self.settings.active.clone();
+                        self.edit(&name);
+                    }
+                    ui.add_space(12.0);
 
-        // search row
-        ui.horizontal(|ui| {
-            let w = ui.available_width() - 270.0;
-            let (r, _) = ui.allocate_exact_size(Vec2::new(w, 40.0), Sense::hover());
-            ui.painter().rect_filled(r, 10.0, WELL);
-            icon(ui.painter(), r.left_center() + Vec2::new(20.0, 0.0), Icon::Search, DIM);
-            let edit = egui::TextEdit::singleline(&mut self.search)
-                .hint_text(egui::RichText::new("Search crosshairs").color(DIM))
-                .frame(false)
-                .font(body(15.0))
-                .desired_width(w - 50.0);
-            ui.put(Rect::from_min_max(r.min + Vec2::new(38.0, 9.0), r.max - Vec2::new(10.0, 9.0)), edit);
-            ui.add_space(4.0);
-            let new = egui::Button::new(egui::RichText::new("New crosshair").font(semi(14.5)).color(ON_ACCENT)).fill(ACCENT).min_size(Vec2::new(0.0, 40.0)).corner_radius(10);
-            if ui.add(new).on_hover_text("Opens the designer with a new crosshair").clicked() {
-                let d = Design { name: unique_name("New crosshair"), layers: vec![crate::design::Layer::Lines(Default::default())], ..Design::default() };
-                self.open_designer(d, None);
-            }
-            let more = egui::Button::new(egui::RichText::new("More").font(semi(14.5))).min_size(Vec2::new(0.0, 40.0)).corner_radius(10);
-            egui::menu::menu_custom_button(ui, more, |ui| {
-                ui.set_min_width(220.0);
-                if ui.button("Paste a code…").on_hover_text("A share code, a Valorant code or a CS2 code").clicked() {
-                    self.dialog = Dialog::Paste { text: String::new() };
-                    ui.close_menu();
-                }
-                if ui.button("Export all crosshairs").on_hover_text("As .json files, into Documents\\Crosshair exports").clicked() {
-                    self.export_all();
-                    ui.close_menu();
-                }
-                ui.label(egui::RichText::new("To import .json files, drop them on this window.").color(DIM).size(12.5));
-                ui.separator();
-                if ui.button("Restore starter crosshairs").clicked() {
-                    let n = restore_presets();
-                    self.message = if n == 0 { "All starter crosshairs are already there.".into() } else { format!("Restored {n}.") };
-                }
-                if ui.button("Open crosshairs folder").clicked() {
-                    open_path(&designs_dir(), false);
-                }
-                ui.separator();
-                let label = if self.widget_version.is_some() && !self.widget_needed() { "Reinstall the Game Bar widget" } else if self.widget_version.is_some() { "Update the Game Bar widget" } else { "Install the Game Bar widget" };
-                if ui.add_enabled(self.widget_job.is_none() && crate::install::packed(), egui::Button::new(label)).clicked() {
-                    let ctx = ui.ctx().clone();
-                    self.start_widget_job(&ctx, true);
-                    ui.close_menu();
-                }
-                if ui.add_enabled(self.widget_job.is_none() && self.widget_version.is_some(), egui::Button::new("Remove the Game Bar widget")).clicked() {
-                    self.dialog = Dialog::RemoveWidget;
-                    ui.close_menu();
+                    // Active crosshair name + ACTIVE / HIDDEN pill
+                    ui.vertical(|ui| {
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(shorten(&self.settings.active, 24)).font(bold(22.0)).color(Color32::WHITE));
+                            ui.add_space(6.0);
+                            let badge = if self.settings.enabled { "ACTIVE" } else { "HIDDEN" };
+                            let (bg, stroke, tc) = if self.settings.enabled {
+                                (SELECTED_BG, ACCENT, ACCENT)
+                            } else {
+                                (TRACK, LINE, DIM)
+                            };
+                            let g = ui.fonts(|f| f.layout_no_wrap(badge.into(), semi(10.5), tc));
+                            let (br, _) = ui.allocate_exact_size(Vec2::new(g.size().x + 14.0, 20.0), Sense::hover());
+                            ui.painter().rect_filled(br, 6.0, bg);
+                            ui.painter().rect_stroke(br, 6.0, Stroke::new(1.0_f32, stroke), StrokeKind::Inside);
+                            ui.painter().galley(br.center() - g.size() / 2.0, g, tc);
+                        });
+                        ui.add_space(3.0);
+                        ui.label(egui::RichText::new("Click any card below to switch instantly, or double-click to edit.").color(DIM).size(12.5));
+                    });
+
+                    // Right-aligned primary actions
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let popup_id = ui.make_persistent_id("more-menu-popup");
+                        let menu_open = ui.memory(|m| m.is_popup_open(popup_id));
+                        let mut more = egui::Button::new(egui::RichText::new("More    ").font(semi(13.5)))
+                            .min_size(Vec2::new(78.0, 36.0))
+                            .corner_radius(10);
+                        if menu_open {
+                            more = more.fill(CARD_HOVER).stroke(Stroke::new(1.0_f32, LINE_STRONG));
+                        }
+                        let more_resp = ui.add(more).on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if more_resp.clicked() {
+                            ui.memory_mut(|m| m.toggle_popup(popup_id));
+                        }
+                        // Draw crisp vector chevron inside the More button
+                        let ch = Pos2::new(more_resp.rect.right() - 16.0, more_resp.rect.center().y + 1.0);
+                        let cs = Stroke::new(1.4_f32, if more_resp.hovered() || menu_open { TEXT } else { DIM });
+                        ui.painter().line_segment([ch + Vec2::new(-3.5, -2.0), ch + Vec2::new(0.0, 2.0)], cs);
+                        ui.painter().line_segment([ch + Vec2::new(0.0, 2.0), ch + Vec2::new(3.5, -2.0)], cs);
+
+                        if ui.memory(|m| m.is_popup_open(popup_id)) {
+                            let mut close_now = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                            let area = egui::Area::new(popup_id)
+                                .order(egui::Order::Foreground)
+                                .pivot(Align2::RIGHT_TOP)
+                                .fixed_pos(Pos2::new(more_resp.rect.right(), more_resp.rect.bottom() + 6.0))
+                                .show(ui.ctx(), |ui| {
+                                    egui::Frame::popup(ui.style())
+                                        .fill(Color32::from_rgb(16, 19, 26))
+                                        .stroke(Stroke::new(1.0_f32, LINE_STRONG))
+                                        .corner_radius(12)
+                                        .inner_margin(egui::Margin::same(8))
+                                        .show(ui, |ui| {
+                                            ui.spacing_mut().item_spacing.y = 2.0;
+                                            ui.set_width(262.0);
+                                            menu_section(ui, "IMPORT & EXPORT");
+                                            if menu_item(ui, "Paste a code…", "Share, Valorant, or CS2 code", false, true).clicked() {
+                                                self.dialog = Dialog::Paste { text: String::new() };
+                                                close_now = true;
+                                            }
+                                            if menu_item(ui, "Export all crosshairs", "Save .json files to Documents", false, true).clicked() {
+                                                self.export_all();
+                                                close_now = true;
+                                            }
+                                            menu_tip(ui, "Tip: drag & drop .json files anywhere on the window to import.");
+                                            menu_sep(ui);
+                                            menu_section(ui, "LIBRARY");
+                                            if menu_item(ui, "Restore starter crosshairs", "", false, true).clicked() {
+                                                let n = restore_presets();
+                                                self.message = if n == 0 { "All starter crosshairs are already there.".into() } else { format!("Restored {n}.") };
+                                                close_now = true;
+                                            }
+                                            if menu_item(ui, "Open crosshairs folder", "", false, true).clicked() {
+                                                open_path(&designs_dir(), false);
+                                                close_now = true;
+                                            }
+                                            menu_sep(ui);
+                                            menu_section(ui, "GAME BAR WIDGET");
+                                            let label = if self.widget_version.is_some() && !self.widget_needed() {
+                                                "Reinstall Game Bar widget"
+                                            } else if self.widget_version.is_some() {
+                                                "Update Game Bar widget"
+                                            } else {
+                                                "Install Game Bar widget"
+                                            };
+                                            let can_install = self.widget_job.is_none() && crate::install::packed();
+                                            if menu_item(ui, label, "", false, can_install).clicked() {
+                                                let ctx = ui.ctx().clone();
+                                                self.start_widget_job(&ctx, true);
+                                                close_now = true;
+                                            }
+                                            let can_remove = self.widget_job.is_none() && self.widget_version.is_some();
+                                            if menu_item(ui, "Remove Game Bar widget", "", true, can_remove).clicked() {
+                                                self.dialog = Dialog::RemoveWidget;
+                                                close_now = true;
+                                            }
+                                        });
+                                });
+                            if !close_now && ui.input(|i| i.pointer.any_pressed()) {
+                                if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
+                                    if !area.response.rect.contains(pos) && !more_resp.rect.contains(pos) {
+                                        close_now = true;
+                                    }
+                                }
+                            }
+                            if close_now {
+                                ui.memory_mut(|m| m.close_popup());
+                            }
+                        }
+
+                        let new = egui::Button::new(egui::RichText::new("+  New crosshair").font(semi(13.5)).color(ON_ACCENT)).fill(ACCENT).stroke(Stroke::NONE).min_size(Vec2::new(0.0, 36.0)).corner_radius(10);
+                        if ui.add(new).on_hover_text("Opens the designer with a new crosshair").clicked() {
+                            let d = Design { name: unique_name("New crosshair"), layers: vec![crate::design::Layer::Lines(Default::default())], ..Design::default() };
+                            self.open_designer(d, None);
+                        }
+
+                        ui.add_space(4.0);
+                        let mut s = self.settings.clone();
+                        segmented(ui, &mut s.mode, &[(Mode::GameBar, "Game Bar"), (Mode::Overlay, "Overlay")]);
+                        self.set_settings(s);
+                    });
+                });
+
+                // Full-width status pill bar underneath so pills never collide with action buttons at 980px
+                ui.add_space(10.0);
+                self.status_pills(ui);
+                if self.settings.mode == Mode::GameBar && (self.widget_needed() || self.widget_job.is_some()) && crate::install::packed() {
+                    ui.add_space(8.0);
+                    self.widget_button(ui);
                 }
             });
-        });
-        if !self.message.is_empty() {
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(&self.message).color(DIM));
-                if ui.add(egui::Button::new(egui::RichText::new("Dismiss").color(ACCENT).size(13.0)).frame(false)).clicked() {
-                    self.message.clear();
-                }
-            });
-        }
+
         ui.add_space(14.0);
 
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(190.0);
+        // Category rail (obsidian card) | Search & Crosshair card grid
+        let area = ui.available_rect_before_wrap();
+        let rail_w = 204.0;
+        let rail_r = Rect::from_min_size(area.min, Vec2::new(rail_w, area.height()));
+        let main_r = Rect::from_min_max(Pos2::new(rail_r.right() + 16.0, area.top()), area.max);
+        ui.allocate_rect(area, Sense::hover());
+
+        let mut ru = ui.new_child(egui::UiBuilder::new().id_salt("cat-rail").max_rect(rail_r).layout(egui::Layout::top_down(egui::Align::Min)));
+        egui::Frame::NONE
+            .fill(CARD)
+            .corner_radius(14)
+            .stroke(Stroke::new(1.0_f32, LINE))
+            .inner_margin(egui::Margin { left: 10, right: 3, top: 12, bottom: 12 })
+            .show(&mut ru, |ui| {
+                ui.set_height(ui.available_height());
                 egui::ScrollArea::vertical().id_salt("side-list").auto_shrink([false, false]).show(ui, |ui| {
-                    self.categories(ui);
-                    ui.add_space(10.0);
+                    egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 11, top: 0, bottom: 0 }).show(ui, |ui| {
+                        self.categories(ui);
+                        ui.add_space(8.0);
+                    });
                 });
             });
-            ui.add_space(10.0);
-            ui.vertical(|ui| self.grid(ui));
-        });
+
+        let mut mu = ui.new_child(egui::UiBuilder::new().id_salt("grid-main").max_rect(main_r).layout(egui::Layout::top_down(egui::Align::Min)));
+        // Sleek search bar above the grid
+        let sw = mu.available_width().min(340.0);
+        let (r, _) = mu.allocate_exact_size(Vec2::new(sw, 36.0), Sense::hover());
+        mu.painter().rect_filled(r, 10.0, TRACK);
+        mu.painter().rect_stroke(r, 10.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
+        icon(mu.painter(), r.left_center() + Vec2::new(18.0, 0.0), Icon::Search, MUTED);
+        let edit = egui::TextEdit::singleline(&mut self.search)
+            .hint_text(egui::RichText::new("Filter crosshairs...").color(MUTED))
+            .frame(false)
+            .font(body(13.5))
+            .desired_width(sw - 46.0);
+        mu.put(Rect::from_min_max(r.min + Vec2::new(34.0, 7.0), r.max - Vec2::new(10.0, 7.0)), edit);
+        mu.add_space(12.0);
+        self.grid(&mut mu);
     }
 
     fn categories(&mut self, ui: &mut egui::Ui) {
@@ -1135,10 +1566,10 @@ impl CrosshairApp {
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             let p = ui.painter();
             if selected {
-                p.rect_filled(rect, 9.0, ACCENT.linear_multiply(0.14));
-                p.rect_stroke(rect, 9.0, Stroke::new(1.0_f32, ACCENT.linear_multiply(0.8)), StrokeKind::Inside);
+                p.rect_filled(rect, 9.0, SELECTED_BG);
+                p.rect_stroke(rect, 9.0, Stroke::new(1.0_f32, ACCENT), StrokeKind::Inside);
             } else if resp.hovered() {
-                p.rect_filled(rect, 9.0, CARD);
+                p.rect_filled(rect, 9.0, CARD_HOVER);
             }
             let mut x = rect.left() + 12.0;
             if f == Filter::Favorites {
@@ -1198,10 +1629,10 @@ impl CrosshairApp {
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             let p = ui.painter();
             if selected {
-                p.rect_filled(rect, 9.0, ACCENT.linear_multiply(0.14));
-                p.rect_stroke(rect, 9.0, Stroke::new(1.0_f32, ACCENT.linear_multiply(0.8)), StrokeKind::Inside);
+                p.rect_filled(rect, 9.0, SELECTED_BG);
+                p.rect_stroke(rect, 9.0, Stroke::new(1.0_f32, ACCENT), StrokeKind::Inside);
             } else if resp.hovered() {
-                p.rect_filled(rect, 9.0, CARD);
+                p.rect_filled(rect, 9.0, CARD_HOVER);
             }
             p.text(Pos2::new(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, shorten(&label, 18), if selected { semi(14.0) } else { body(14.0) }, TEXT);
             p.text(rect.right_center() - Vec2::new(12.0, 0.0), Align2::RIGHT_CENTER, n.to_string(), body(12.5), DIM);
@@ -1284,15 +1715,18 @@ impl CrosshairApp {
         let added = self.added_as(&design);
         let active = added.as_deref() == Some(self.settings.active.as_str());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 12.0, if resp.hovered() { CARD_HOVER } else { CARD });
+        p.rect_filled(rect, 14.0, if resp.hovered() { CARD_HOVER } else { CARD });
         if active {
-            p.rect_stroke(rect, 12.0, Stroke::new(2.0_f32, ACCENT), StrokeKind::Inside);
+            p.rect_stroke(rect, 14.0, Stroke::new(1.5_f32, ACCENT), StrokeKind::Inside);
+        } else {
+            p.rect_stroke(rect, 14.0, Stroke::new(1.0_f32, if resp.hovered() { LINE_STRONG } else { LINE }), StrokeKind::Inside);
         }
-        let well = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(CARD_W - 16.0, 100.0));
-        p.rect_filled(well, 9.0, WELL);
+        let well = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(CARD_W - 16.0, 102.0));
+        p.rect_filled(well, 10.0, WELL);
+        p.rect_stroke(well, 10.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
         draw_preview(ui, &p, well.shrink(8.0), item, 6);
-        let y = well.bottom() + 22.0;
-        p.text(Pos2::new(rect.left() + 12.0, y), Align2::LEFT_CENTER, shorten(&item.name, 22), semi(12.0), TEXT);
+        let y = well.bottom() + 23.0;
+        p.text(Pos2::new(rect.left() + 12.0, y), Align2::LEFT_CENTER, shorten(&item.name, 22), semi(12.5), TEXT);
         let tag = if active { Some(("IN USE", ACCENT)) } else if added.is_some() { Some(("ADDED", DIM)) } else { None };
         if let Some((t, c)) = tag {
             let g = p.layout_no_wrap(t.into(), semi(10.0), c);
@@ -1311,26 +1745,28 @@ impl CrosshairApp {
             }
         }
         resp.on_hover_cursor(egui::CursorIcon::PointingHand).context_menu(|ui| {
-            ui.set_min_width(200.0);
-            if ui.button("Use this crosshair").clicked() {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.set_width(214.0);
+            if menu_item(ui, "Use this crosshair", "", false, true).clicked() {
                 if let Some(n) = self.add_from_browse(&design) {
                     self.activate(&n);
                 }
                 ui.close_menu();
             }
-            if ui.add_enabled(added.is_none(), egui::Button::new("Add to my crosshairs")).clicked() {
+            if menu_item(ui, "Add to my crosshairs", "", false, added.is_none()).clicked() {
                 if let Some(n) = self.add_from_browse(&design) {
                     self.message = format!("Added {n}.");
                 }
                 ui.close_menu();
             }
-            if ui.button("Open in designer").clicked() {
+            if menu_item(ui, "Open in designer", "", false, true).clicked() {
                 let mut d = design.clone();
                 d.name = unique_name(&d.name);
                 self.open_designer(d, None);
                 ui.close_menu();
             }
-            if ui.button("Copy share code").clicked() {
+            menu_sep(ui);
+            if menu_item(ui, "Copy share code", "", false, true).clicked() {
                 ui.ctx().copy_text(crate::sharecode::encode(&design));
                 self.message = "Share code copied.".into();
                 ui.close_menu();
@@ -1388,19 +1824,24 @@ impl CrosshairApp {
     }
 
     fn card_menu(&mut self, ui: &mut egui::Ui, name: &str) {
-        ui.set_min_width(200.0);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.set_width(216.0);
         let fav = self.library.favorites.iter().any(|n| n == name);
-        if ui.button("Use this crosshair").clicked() {
+        if menu_item(ui, "Use this crosshair", "", false, true).clicked() {
             self.activate(name);
+            ui.close_menu();
         }
-        if ui.button("Edit in designer").clicked() {
+        if menu_item(ui, "Edit in designer", "", false, true).clicked() {
             self.edit(name);
+            ui.close_menu();
         }
-        if ui.button(if fav { "Remove from favorites" } else { "Add to favorites" }).clicked() {
+        if menu_item(ui, if fav { "Remove from favorites" } else { "Add to favorites" }, "", false, true).clicked() {
             self.toggle_favorite(name);
+            ui.close_menu();
         }
-        ui.menu_button("Add to category", |ui| {
-            ui.set_min_width(180.0);
+        ui.menu_button(egui::RichText::new("  Add to category").font(semi(13.0)), |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            ui.set_min_width(185.0);
             let mut l = self.library.clone();
             for c in &mut l.categories {
                 let mut inside = c.items.iter().any(|n| n == name);
@@ -1413,48 +1854,53 @@ impl CrosshairApp {
                 }
             }
             self.set_library(l);
-            if ui.button("New category…").clicked() {
+            if menu_item(ui, "+  New category…", "", false, true).clicked() {
                 self.dialog = Dialog::NewCategory { text: String::new(), add: Some(name.to_string()) };
+                ui.close_menu();
             }
         });
-        ui.separator();
-        if ui.button("Rename…").clicked() {
+        menu_sep(ui);
+        if menu_item(ui, "Rename…", "", false, true).clicked() {
             self.dialog = Dialog::Rename { from: name.to_string(), text: name.to_string() };
+            ui.close_menu();
         }
-        if ui.button("Duplicate").clicked() {
+        if menu_item(ui, "Duplicate", "", false, true).clicked() {
             self.duplicate(name);
+            ui.close_menu();
         }
-        ui.separator();
+        menu_sep(ui);
         let design = self.items.iter().find(|i| i.name == name).map(|i| i.design.clone());
         if let Some(d) = design {
-            if ui.button("Copy share code").on_hover_text("One line of text with the whole crosshair, to paste in Crosshair R on another PC").clicked() {
+            if menu_item(ui, "Copy share code", "", false, true).on_hover_text("One line of text with the whole crosshair, to paste in Crosshair R on another PC").clicked() {
                 ui.ctx().copy_text(crate::sharecode::encode(&d));
                 self.message = "Share code copied.".into();
                 ui.close_menu();
             }
             match crate::valorant::encode(&d) {
                 Ok(code) => {
-                    if ui.button("Copy Valorant code").clicked() {
+                    if menu_item(ui, "Copy Valorant code", "", false, true).clicked() {
                         ui.ctx().copy_text(code);
                         self.message = "Valorant code copied. In Valorant: Settings › Crosshair › Import.".into();
                         ui.close_menu();
                     }
                 }
                 Err(why) => {
-                    ui.add_enabled(false, egui::Button::new("Copy Valorant code")).on_disabled_hover_text(why);
+                    menu_item(ui, "Copy Valorant code", "", false, false).on_hover_text(why);
                 }
             }
-            if ui.button("Export file").on_hover_text("A .json file in Documents\\Crosshair exports").clicked() {
+            if menu_item(ui, "Export file", "", false, true).on_hover_text("A .json file in Documents\\Crosshair exports").clicked() {
                 self.export(&[d]);
                 ui.close_menu();
             }
         }
-        if ui.button("Show file in folder").clicked() {
+        if menu_item(ui, "Show file in folder", "", false, true).clicked() {
             open_path(&design_file(name), true);
+            ui.close_menu();
         }
-        ui.separator();
-        if ui.button(egui::RichText::new("Delete…").color(Color32::from_rgb(248, 113, 113))).clicked() {
+        menu_sep(ui);
+        if menu_item(ui, "Delete…", "", true, true).clicked() {
             self.dialog = Dialog::Delete { name: name.to_string() };
+            ui.close_menu();
         }
     }
 
@@ -1464,12 +1910,15 @@ impl CrosshairApp {
         let active = self.settings.active == name;
         let fav = self.library.favorites.contains(&name);
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 12.0, if resp.hovered() { CARD_HOVER } else { CARD });
+        p.rect_filled(rect, 14.0, if resp.hovered() { CARD_HOVER } else { CARD });
         if active {
-            p.rect_stroke(rect, 12.0, Stroke::new(2.0_f32, ACCENT), StrokeKind::Inside);
+            p.rect_stroke(rect, 14.0, Stroke::new(1.5_f32, ACCENT), StrokeKind::Inside);
+        } else {
+            p.rect_stroke(rect, 14.0, Stroke::new(1.0_f32, if resp.hovered() { LINE_STRONG } else { LINE }), StrokeKind::Inside);
         }
-        let well = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(CARD_W - 16.0, 100.0));
-        p.rect_filled(well, 9.0, WELL);
+        let well = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(CARD_W - 16.0, 102.0));
+        p.rect_filled(well, 10.0, WELL);
+        p.rect_stroke(well, 10.0, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
         draw_preview(ui, &p, well.shrink(8.0), &self.items[i], 4);
 
         // star, top left; menu, top right
@@ -1491,12 +1940,12 @@ impl CrosshairApp {
             ui.painter().circle_filled(more_rect.center() + Vec2::new(dx, 0.0), 1.5, if show_tools { TEXT } else { DIM });
         }
 
-        let y = well.bottom() + 22.0;
-        p.text(Pos2::new(rect.left() + 12.0, y), Align2::LEFT_CENTER, shorten(&name, 16), semi(14.0), TEXT);
+        let y = well.bottom() + 23.0;
+        p.text(Pos2::new(rect.left() + 12.0, y), Align2::LEFT_CENTER, shorten(&name, if active { 11 } else { 16 }), semi(13.5), TEXT);
         if active {
-            let g = p.layout_no_wrap("IN USE".into(), semi(10.5), ON_ACCENT);
+            let g = p.layout_no_wrap("ACTIVE".into(), semi(10.0), ON_ACCENT);
             let br = Rect::from_min_size(Pos2::new(rect.right() - 12.0 - g.size().x - 12.0, y - 9.0), Vec2::new(g.size().x + 12.0, 18.0));
-            p.rect_filled(br, 9.0, ACCENT);
+            p.rect_filled(br, 6.0, ACCENT);
             p.galley(br.center() - g.size() / 2.0, g, ON_ACCENT);
         }
 
@@ -1513,104 +1962,143 @@ impl CrosshairApp {
     // ------------------------------------------------------------ settings page
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
-        self.header(ui, "Settings");
-        ui.add_space(14.0);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(860.0) - 14.0);
-            let mut s = self.settings.clone();
+        let max_w = ui.available_width().min(832.0);
+        let pad_x = ((ui.available_width() - max_w) / 2.0).max(0.0);
+        let area = ui.available_rect_before_wrap();
+        let col_r = Rect::from_min_size(Pos2::new(area.left() + pad_x, area.top()), Vec2::new(max_w, area.height()));
+        ui.allocate_rect(area, Sense::hover());
+        let mut cu = ui.new_child(egui::UiBuilder::new().id_salt("settings-col").max_rect(col_r).layout(egui::Layout::top_down(egui::Align::Min)));
 
-            section_title(ui, "DISPLAY");
-            row(ui, "Display mode", "Game Bar works over every game, exclusive fullscreen too. Overlay needs no Game Bar.", |ui| {
-                segmented(ui, &mut s.mode, &[(Mode::GameBar, "Game Bar"), (Mode::Overlay, "Overlay")]);
-            });
-            row(ui, "Use the overlay until the widget is up", "After a restart Game Bar's widgets only come back once you press Win + G.", |ui| {
-                if s.mode == Mode::GameBar {
-                    toggle(ui, &mut s.overlay_until_game_bar);
-                } else {
-                    ui.label(egui::RichText::new("Game Bar mode only").color(DIM));
-                }
-            });
+        egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 12, top: 0, bottom: 0 }).show(&mut cu, |ui| {
+            self.header(ui, "Settings", false);
+        });
+        cu.add_space(16.0);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut cu, |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 12, top: 0, bottom: 0 }).show(ui, |ui| {
+                let mut s = self.settings.clone();
 
-            section_title(ui, "GAME BAR WIDGET");
-            let st = self.status.clone();
-            let check = |ui: &mut egui::Ui, title: &str, ok: bool, good: &str, fix: &str| {
-                row(ui, title, if ok { "" } else { fix }, |ui| {
-                    // right to left: the word, then its dot
-                    ui.label(egui::RichText::new(if ok { good } else { "No" }).color(if ok { TEXT } else { DIM }));
-                    let (r, _) = ui.allocate_exact_size(Vec2::new(10.0, 18.0), Sense::hover());
-                    if ok {
-                        ui.painter().circle_filled(r.center(), 4.0, GOOD);
+            glass_panel(ui, egui::Margin::symmetric(20, 16), |ui| {
+                ui.label(egui::RichText::new("DISPLAY").font(semi(11.5)).color(MUTED));
+                ui.add_space(4.0);
+                row(ui, "Display mode", "Game Bar works over every game, exclusive fullscreen too. Overlay needs no Game Bar.", |ui| {
+                    segmented(ui, &mut s.mode, &[(Mode::GameBar, "Game Bar"), (Mode::Overlay, "Overlay")]);
+                });
+                row_last(ui, "Use the overlay until the widget is up", "After a restart Game Bar's widgets only come back once you press Win + G.", |ui| {
+                    if s.mode == Mode::GameBar {
+                        toggle(ui, &mut s.overlay_until_game_bar);
                     } else {
-                        ui.painter().circle_stroke(r.center(), 3.5, Stroke::new(1.2_f32, DIM));
+                        ui.label(egui::RichText::new("Game Bar mode only").color(DIM));
                     }
                 });
-            };
-            let installed = self.widget_version.clone();
-            row(ui, "Installed", match &installed { None => "Adds the Crosshair R widget to Xbox Game Bar. Needs Developer Mode.", Some(_) => "" }, |ui| {
-                if self.widget_job.is_some() {
-                    ui.spinner();
-                } else if installed.is_none() || self.widget_needed() {
-                    let ctx = ui.ctx().clone();
-                    if ui.add_enabled(crate::install::packed(), egui::Button::new(if installed.is_none() { "Install" } else { "Update" })).clicked() {
-                        self.start_widget_job(&ctx, true);
-                    }
-                } else {
-                    if ui.button("Remove").clicked() {
-                        self.dialog = Dialog::RemoveWidget;
-                    }
-                    ui.label(egui::RichText::new(format!("Yes · v{}", installed.as_deref().unwrap_or(""))).color(TEXT));
-                }
             });
-            match st {
-                _ if installed.is_none() => {}
-                None => check(ui, "Showing", false, "", "Press Win + G, then Widgets > Crosshair R."),
-                Some(st) => {
-                    check(ui, "Showing", self.widget_up, "Yes", "Press Win + G, then Widgets > Crosshair R.");
-                    check(ui, "Pinned", st.pinned, "Yes", "Click the widget's pin icon in Win + G, so it stays when Game Bar closes.");
-                    check(ui, "Click-through", st.click_through, "On", "Click the widget's click-through icon in Win + G, so it never takes your clicks.");
-                }
-            }
 
-            section_title(ui, "GENERAL");
-            row(ui, "Start with Windows", "Shows the crosshair from sign-in.", |ui| {
-                let mut on = self.startup;
-                if toggle(ui, &mut on).changed() {
-                    set_startup(on);
-                    self.startup = startup_enabled();
+            ui.add_space(14.0);
+            glass_panel(ui, egui::Margin::symmetric(20, 16), |ui| {
+                ui.label(egui::RichText::new("GAME BAR WIDGET").font(semi(11.5)).color(MUTED));
+                ui.add_space(4.0);
+                let st = self.status.clone();
+                let check = |ui: &mut egui::Ui, title: &str, ok: bool, good: &str, fix: &str, last: bool| {
+                    let f = |ui: &mut egui::Ui| {
+                        ui.label(egui::RichText::new(if ok { good } else { "No" }).color(if ok { TEXT } else { DIM }));
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(10.0, 18.0), Sense::hover());
+                        if ok {
+                            ui.painter().circle_filled(r.center(), 4.0, GOOD);
+                        } else {
+                            ui.painter().circle_stroke(r.center(), 3.5, Stroke::new(1.2_f32, DIM));
+                        }
+                    };
+                    if last {
+                        row_last(ui, title, if ok { "" } else { fix }, f);
+                    } else {
+                        row(ui, title, if ok { "" } else { fix }, f);
+                    }
+                };
+                let installed = self.widget_version.clone();
+                let installed_is_last = installed.is_none();
+                let installed_ctrl = |ui: &mut egui::Ui| {
+                    if self.widget_job.is_some() {
+                        ui.spinner();
+                    } else if installed.is_none() || self.widget_needed() {
+                        let ctx = ui.ctx().clone();
+                        if ui.add_enabled(crate::install::packed(), egui::Button::new(egui::RichText::new(if installed.is_none() { "Install" } else { "Update" }).font(semi(13.5)).color(ON_ACCENT)).fill(ACCENT).stroke(Stroke::NONE)).clicked() {
+                            self.start_widget_job(&ctx, true);
+                        }
+                    } else {
+                        if ui.add(egui::Button::new(egui::RichText::new("Remove").color(DANGER))).clicked() {
+                            self.dialog = Dialog::RemoveWidget;
+                        }
+                        ui.label(egui::RichText::new(format!("Yes · v{}", installed.as_deref().unwrap_or(""))).color(TEXT));
+                    }
+                };
+                let installed_desc = match &installed { None => "Adds the Crosshair R widget to Xbox Game Bar. Needs Developer Mode.", Some(_) => "" };
+                if installed_is_last {
+                    row_last(ui, "Installed", installed_desc, installed_ctrl);
+                } else {
+                    row(ui, "Installed", installed_desc, installed_ctrl);
+                }
+                match st {
+                    _ if installed.is_none() => {}
+                    None => check(ui, "Showing", false, "", "Press Win + G, then Widgets > Crosshair R.", true),
+                    Some(st) => {
+                        check(ui, "Showing", self.widget_up, "Yes", "Press Win + G, then Widgets > Crosshair R.", false);
+                        check(ui, "Pinned", st.pinned, "Yes", "Click the widget's pin icon in Win + G, so it stays when Game Bar closes.", false);
+                        check(ui, "Click-through", st.click_through, "On", "Click the widget's click-through icon in Win + G, so it never takes your clicks.", true);
+                    }
                 }
             });
-            row(ui, "Crosshair files", "One .json per crosshair. Edits show up here at once.", |ui| {
-                if ui.button("Open folder").clicked() {
-                    open_path(&designs_dir(), false);
-                }
-                if ui.button("Restore starters").clicked() {
-                    let n = restore_presets();
-                    self.message = if n == 0 { "All starter crosshairs are already there.".into() } else { format!("Restored {n}.") };
-                }
+
+            ui.add_space(14.0);
+            glass_panel(ui, egui::Margin::symmetric(20, 16), |ui| {
+                ui.label(egui::RichText::new("GENERAL").font(semi(11.5)).color(MUTED));
+                ui.add_space(4.0);
+                row(ui, "Start with Windows", "Shows the crosshair from sign-in.", |ui| {
+                    let mut on = self.startup;
+                    if toggle(ui, &mut on).changed() {
+                        set_startup(on);
+                        self.startup = startup_enabled();
+                    }
+                });
+                row_last(ui, "Crosshair files", "One .json per crosshair. Edits show up here at once.", |ui| {
+                    if ui.button("Open folder").clicked() {
+                        open_path(&designs_dir(), false);
+                    }
+                    if ui.button("Restore starters").clicked() {
+                        let n = restore_presets();
+                        self.message = if n == 0 { "All starter crosshairs are already there.".into() } else { format!("Restored {n}.") };
+                    }
+                });
             });
-            ui.add_space(18.0);
-            ui.label(egui::RichText::new(format!("Crosshair R v{}", env!("CARGO_PKG_VERSION"))).color(DIM).size(12.5));
+
+            ui.add_space(14.0);
+            ui.label(egui::RichText::new(format!("Crosshair R v{}", env!("CARGO_PKG_VERSION"))).color(MUTED).size(12.0));
+            ui.add_space(12.0);
             self.set_settings(s);
+            });
         });
     }
 
-    /// A message at the bottom of the window, with a way to dismiss it.
+    /// A floating pill toast at the bottom center of the window, matching Switchblade.
     fn toast(&mut self, ctx: &egui::Context) {
-        egui::Area::new("toast".into()).order(egui::Order::Foreground).anchor(Align2::CENTER_BOTTOM, Vec2::new(SIDEBAR_W / 2.0, -22.0)).show(ctx, |ui| {
-            egui::Frame::NONE.fill(CARD_HOVER).corner_radius(10).inner_margin(egui::Margin::symmetric(16, 10)).stroke(Stroke::new(1.0_f32, LINE)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(&self.message);
-                    if ui.add(egui::Button::new(egui::RichText::new("Dismiss").color(ACCENT).size(13.0)).frame(false)).clicked() {
-                        self.message.clear();
-                    }
+        egui::Area::new("toast".into()).order(egui::Order::Foreground).anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -20.0)).show(ctx, |ui| {
+            egui::Frame::NONE
+                .fill(Color32::from_rgb(20, 23, 31))
+                .corner_radius(20)
+                .inner_margin(egui::Margin::symmetric(18, 9))
+                .stroke(Stroke::new(1.0_f32, LINE_STRONG))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(&self.message).color(TEXT).size(13.5));
+                        if ui.add(egui::Button::new(egui::RichText::new("Dismiss").font(semi(13.0)).color(ACCENT)).frame(false)).clicked() {
+                            self.message.clear();
+                        }
+                    });
                 });
-            });
         });
     }
 
     #[allow(dead_code)]
     fn soon_page(&mut self, ui: &mut egui::Ui, title: &str, text: &str) {
-        self.header(ui, title);
+        self.header(ui, title, true);
         ui.add_space(40.0);
         egui::Frame::NONE.fill(CARD).corner_radius(14).inner_margin(egui::Margin::same(24)).show(ui, |ui| {
             ui.set_max_width(560.0);
@@ -1625,25 +2113,29 @@ impl CrosshairApp {
     fn dialogs(&mut self, ctx: &egui::Context) {
         let mut close = false;
         let mut action: Option<Box<dyn FnOnce(&mut CrosshairApp)>> = None;
-        let window = |title: &str| {
+        let window_w = |title: &str, width: f32| {
             egui::Window::new(egui::RichText::new(title).font(semi(16.0)))
                 // above the dimmed page, which is in the Middle layer
                 .order(egui::Order::Foreground)
                 .collapsible(false)
                 .resizable(false)
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-                .fixed_size(Vec2::new(360.0, 0.0))
+                .fixed_size(Vec2::new(width, 0.0))
                 .frame(egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::same(18)))
         };
+        let window = |title: &str| window_w(title, 380.0);
         let primary = |ui: &mut egui::Ui, text: &str| ui.add(egui::Button::new(egui::RichText::new(text).font(semi(14.0)).color(ON_ACCENT)).fill(ACCENT)).clicked();
         let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));
         let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         if !matches!(self.dialog, Dialog::None) {
-            // dim the page behind
-            egui::Area::new("dim".into()).order(egui::Order::Middle).fixed_pos(Pos2::ZERO).show(ctx, |ui| {
-                let r = ctx.screen_rect();
-                ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(120));
-                ui.allocate_rect(r, Sense::click());
+            // dim the content area below the top bar; click backdrop to dismiss
+            egui::Area::new("dim".into()).order(egui::Order::Middle).fixed_pos(Pos2::new(0.0, TOPBAR_H)).show(ctx, |ui| {
+                let screen = ctx.screen_rect();
+                let r = Rect::from_min_max(Pos2::new(screen.left(), TOPBAR_H), screen.max);
+                ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(150));
+                if ui.allocate_rect(r, Sense::click()).clicked() {
+                    close = true;
+                }
             });
         }
         match &mut self.dialog {
@@ -1651,7 +2143,10 @@ impl CrosshairApp {
             Dialog::Rename { from, text } => {
                 let from = from.clone();
                 window("Rename crosshair").show(ctx, |ui| {
-                    ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7))).request_focus();
+                    let resp = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7)));
+                    if ui.memory(|m| m.focused().is_none()) {
+                        resp.request_focus();
+                    }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         if primary(ui, "Rename") || enter {
@@ -1666,10 +2161,13 @@ impl CrosshairApp {
                 });
             }
             Dialog::Paste { text } => {
-                window("Paste a code").show(ctx, |ui| {
+                window_w("Paste a code", 430.0).show(ctx, |ui| {
                     ui.label(egui::RichText::new("A Crosshair R share code (XC1-…), a Valorant code (0;P;…) or a CS2 code (CSGO-… or CS…). In Valorant: Settings › Crosshair › the copy icon. In CS2: Settings › Game › Crosshair › Share or import.").color(DIM).size(13.0));
                     ui.add_space(6.0);
-                    ui.add(egui::TextEdit::multiline(text).hint_text("Paste here (Ctrl+V)").desired_rows(3).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7))).request_focus();
+                    let resp = ui.add(egui::TextEdit::multiline(text).hint_text("Paste here (Ctrl+V)").desired_rows(3).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7)));
+                    if ui.memory(|m| m.focused().is_none()) {
+                        resp.request_focus();
+                    }
                     ui.add_space(6.0);
                     let parsed = if text.trim().is_empty() { None } else { Some(read_code(text)) };
                     match &parsed {
@@ -1678,7 +2176,7 @@ impl CrosshairApp {
                             ui.label(egui::RichText::new(format!("{kind}: {}", what.join(", "))).color(GOOD).size(13.0));
                         }
                         Some(Err(e)) => {
-                            ui.label(egui::RichText::new(e).color(Color32::from_rgb(248, 113, 113)).size(13.0));
+                            ui.label(egui::RichText::new(e).color(DANGER).size(13.0));
                         }
                         None => {}
                     }
@@ -1700,15 +2198,14 @@ impl CrosshairApp {
                 });
             }
             Dialog::DevMode => {
-                window("Turn on Developer Mode?").show(ctx, |ui| {
-                    ui.set_max_width(460.0);
+                window_w("Turn on Developer Mode?", 500.0).show(ctx, |ui| {
                     ui.label("Windows only installs Game Bar widgets that aren't from the Microsoft Store when Developer Mode is on, and it's off on this PC.");
                     ui.add_space(6.0);
                     ui.label("Crosshair R can turn it on for you. Windows will ask for admin permission once.");
                     ui.add_space(6.0);
                     ui.label(egui::RichText::new("What it changes: this PC can install apps from outside the Microsoft Store (like this widget), and a few developer options open up. You can turn it off any time in Settings › System › For developers; the widget then stops working until it's on again.").color(DIM).size(13.0));
                     ui.add_space(10.0);
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if primary(ui, "Yes, turn it on and install") {
                             close = true;
                             action = Some(Box::new(|a| {
@@ -1773,7 +2270,10 @@ impl CrosshairApp {
             Dialog::NewCategory { text, add } => {
                 let add = add.clone();
                 window("New category").show(ctx, |ui| {
-                    ui.add(egui::TextEdit::singleline(text).hint_text("Name, e.g. Shooters").desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7))).request_focus();
+                    let resp = ui.add(egui::TextEdit::singleline(text).hint_text("Name, e.g. Shooters").desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7)));
+                    if ui.memory(|m| m.focused().is_none()) {
+                        resp.request_focus();
+                    }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         if (primary(ui, "Create") || enter) && !text.trim().is_empty() {
@@ -1797,7 +2297,10 @@ impl CrosshairApp {
             Dialog::RenameCategory { from, text } => {
                 let from = from.clone();
                 window("Rename category").show(ctx, |ui| {
-                    ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7))).request_focus();
+                    let resp = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 7)));
+                    if ui.memory(|m| m.focused().is_none()) {
+                        resp.request_focus();
+                    }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         if (primary(ui, "Rename") || enter) && !text.trim().is_empty() {
@@ -1876,28 +2379,34 @@ impl CrosshairApp {
     }
 }
 
-pub(crate) fn section_title(ui: &mut egui::Ui, t: &str) {
-    ui.add_space(14.0);
-    ui.label(egui::RichText::new(t).font(semi(12.0)).color(DIM));
-    ui.add_space(2.0);
-}
-
-/// A settings row: title and description on the left, the control on the right, a line under it.
-pub(crate) fn row(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
+/// A settings row: title and description on the left, the control on the right, optional divider under it.
+fn row_impl(ui: &mut egui::Ui, title: &str, desc: &str, divider: bool, control: impl FnOnce(&mut egui::Ui)) {
     let w = ui.available_width();
-    let h = if desc.is_empty() { 50.0 } else { 64.0 };
+    let h = if desc.is_empty() { 48.0 } else { 62.0 };
     let (rect, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
-    let p = ui.painter();
+    let ctrl_left = (rect.right() - 260.0).max(rect.left() + (rect.width() * 0.45).min(220.0));
+    let ctrl = Rect::from_min_max(Pos2::new(ctrl_left.min(rect.right()), rect.top()), Pos2::new(rect.right() - 2.0, rect.bottom()));
+    let text_r = Rect::from_min_max(rect.min, Pos2::new((ctrl.left() - 12.0).max(rect.left()), rect.bottom()));
+    let tp = ui.painter_at(text_r);
     if desc.is_empty() {
-        p.text(rect.left_center(), Align2::LEFT_CENTER, title, semi(15.5), TEXT);
+        tp.text(rect.left_center(), Align2::LEFT_CENTER, title, semi(15.0), TEXT);
     } else {
-        p.text(Pos2::new(rect.left(), rect.center().y - 10.0), Align2::LEFT_CENTER, title, semi(15.5), TEXT);
-        p.text(Pos2::new(rect.left(), rect.center().y + 11.0), Align2::LEFT_CENTER, desc, body(13.5), DIM);
+        tp.text(Pos2::new(rect.left(), rect.center().y - 10.0), Align2::LEFT_CENTER, title, semi(15.0), TEXT);
+        tp.text(Pos2::new(rect.left(), rect.center().y + 10.0), Align2::LEFT_CENTER, desc, body(13.0), DIM);
     }
-    p.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0_f32, LINE));
-    let ctrl = Rect::from_min_max(Pos2::new(rect.right() - 380.0, rect.top()), Pos2::new(rect.right() - 2.0, rect.bottom()));
+    if divider {
+        ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0_f32, LINE));
+    }
     let mut c = ui.new_child(egui::UiBuilder::new().max_rect(ctrl).layout(egui::Layout::right_to_left(egui::Align::Center)));
     control(&mut c);
+}
+
+pub(crate) fn row(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
+    row_impl(ui, title, desc, true, control);
+}
+
+pub(crate) fn row_last(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
+    row_impl(ui, title, desc, false, control);
 }
 
 impl eframe::App for CrosshairApp {
@@ -1965,24 +2474,18 @@ impl eframe::App for CrosshairApp {
             }
         }
 
-        egui::SidePanel::left("nav")
-            .exact_width(SIDEBAR_W)
-            .resizable(false)
-            .show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(CHROME).inner_margin(egui::Margin { left: 14, right: 14, top: 0, bottom: 0 }))
-            .show(ctx, |ui| self.sidebar(ui));
+        let modal_open = !matches!(self.dialog, Dialog::None) || self.games_page.has_picker();
 
-        egui::TopBottomPanel::top("titlebar").exact_height(TITLE_H).show_separator_line(false).frame(egui::Frame::NONE.fill(CHROME)).show(ctx, |ui| {
-            let strip = ui.max_rect();
-            let buttons = Self::window_buttons(ui, strip);
-            Self::drag_area(ui, Rect::from_min_max(strip.min, Pos2::new(strip.right() - buttons, strip.bottom())));
-        });
+        egui::TopBottomPanel::top("topbar")
+            .exact_height(TOPBAR_H)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE.fill(Color32::from_rgb(10, 11, 15)))
+            .show(ctx, |ui| self.topbar(ui, modal_open));
 
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(CHROME)).show(ctx, |ui| {
-            // the content sheet, rounded at its top-left corner
             let sheet = ui.max_rect();
-            ui.painter().rect_filled(sheet, CornerRadius { nw: 16, ne: 0, sw: 0, se: 0 }, CONTENT);
-            let inner = sheet.shrink2(Vec2::new(32.0, 26.0));
+            paint_ambient_bg(ui.painter(), sheet);
+            let inner = sheet.shrink2(Vec2::new(26.0, 20.0));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
             match self.page {
                 Page::Crosshairs => self.crosshairs_page(&mut child),
@@ -1992,19 +2495,16 @@ impl eframe::App for CrosshairApp {
                         let active = self.settings.active.clone();
                         self.edit(&active);
                     }
-                    let act = self.designer.as_mut().and_then(|d| d.ui(&mut child));
+                    let act = self.designer.as_mut().and_then(|d| d.ui(&mut child, modal_open));
                     match act {
                         Some(designer::Action::Save { and_use }) => self.designer_save(and_use, false),
                         Some(designer::Action::SaveCopy) => self.designer_save(false, true),
                         None => {}
                     }
-                    if !self.message.is_empty() {
-                        self.toast(ctx);
-                    }
                 }
                 Page::Games => {
-                    self.header(&mut child, "Games");
-                    child.add_space(16.0);
+                    self.header(&mut child, "Games", true);
+                    child.add_space(14.0);
                     let names: Vec<String> = self.items.iter().map(|i| i.name.clone()).collect();
                     let (mut rules, mut settings) = (self.rules.clone(), self.settings.clone());
                     if self.games_page.ui(&mut child, &mut rules, &mut settings, &names) {
@@ -2016,11 +2516,19 @@ impl eframe::App for CrosshairApp {
                     }
                 }
                 Page::Keybinds => {
-                    self.header(&mut child, "Keybinds");
-                    child.add_space(6.0);
+                    let max_w = child.available_width().min(832.0);
+                    let pad_x = ((child.available_width() - max_w) / 2.0).max(0.0);
+                    let area = child.available_rect_before_wrap();
+                    let col_r = Rect::from_min_size(Pos2::new(area.left() + pad_x, area.top()), Vec2::new(max_w, area.height()));
+                    child.allocate_rect(area, Sense::hover());
+                    let mut kc = child.new_child(egui::UiBuilder::new().id_salt("keys-col").max_rect(col_r).layout(egui::Layout::top_down(egui::Align::Min)));
+                    egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 12, top: 0, bottom: 0 }).show(&mut kc, |ui| {
+                        self.header(ui, "Keybinds", true);
+                    });
+                    kc.add_space(14.0);
                     let names: Vec<String> = self.items.iter().map(|i| i.name.clone()).collect();
                     let mut keys = self.keys.clone();
-                    let (changed, act) = self.keys_page.ui(&mut child, &mut keys, &names, &self.library);
+                    let (changed, act) = self.keys_page.ui(&mut kc, &mut keys, &names, &self.library);
                     if changed && keys != self.keys {
                         save_keys(&keys);
                         self.keys = keys;
@@ -2037,18 +2545,19 @@ impl eframe::App for CrosshairApp {
                         Some(keyspage::Action::Generate(d)) => self.open_designer(d, None),
                         None => {}
                     }
-                    if !self.message.is_empty() {
-                        self.toast(ctx);
-                    }
                 }
             }
         });
+        if !self.message.is_empty() && !modal_open {
+            self.toast(ctx);
+        }
         let on_designer = self.page == Page::Designer;
         if let Some(d) = &mut self.designer {
             d.sync_preview(ctx, on_designer);
         }
         self.dialogs(ctx);
         self.resize_edges(ctx);
+        self.track_window_bounds(ctx);
         if std::env::var("CROSSHAIR_DEBUG").is_ok() && ctx.cumulative_pass_nr() == 60 {
             let diff = ctx.viewport(|v| {
                 let mut out = String::new();
@@ -2065,6 +2574,49 @@ impl eframe::App for CrosshairApp {
             });
             let _ = std::fs::write(data_dir().join("diff.log"), diff);
         }
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(b) = self.window_bounds {
+            if self.saved_window_bounds != Some(b) {
+                save_window_bounds(&b);
+                self.saved_window_bounds = Some(b);
+            }
+        }
+    }
+}
+
+/// Checks whether a saved logical window rect overlaps the active Windows virtual desktop
+/// with a grabbable top bar (guards against unplugged secondary monitors).
+fn bounds_visible_on_screen(b: &WindowBounds) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, ReleaseDC, LOGPIXELSX};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    };
+    unsafe {
+        let hdc = GetDC(std::ptr::null_mut());
+        let dpi = if !hdc.is_null() {
+            let d = GetDeviceCaps(hdc, LOGPIXELSX as i32);
+            ReleaseDC(std::ptr::null_mut(), hdc);
+            if d > 0 { d as f32 } else { 96.0 }
+        } else {
+            96.0
+        };
+        let scale = dpi / 96.0;
+        let vx = GetSystemMetrics(SM_XVIRTUALSCREEN) as f32;
+        let vy = GetSystemMetrics(SM_YVIRTUALSCREEN) as f32;
+        let vw = GetSystemMetrics(SM_CXVIRTUALSCREEN) as f32;
+        let vh = GetSystemMetrics(SM_CYVIRTUALSCREEN) as f32;
+        if vw <= 0.0 || vh <= 0.0 {
+            return false;
+        }
+        let px = b.x * scale;
+        let py = b.y * scale;
+        let pw = b.width * scale;
+        let ph = b.height * scale;
+        let overlap_w = (px + pw).min(vx + vw) - px.max(vx);
+        let overlap_h = (py + ph).min(vy + vh) - py.max(vy);
+        overlap_w >= 120.0 && overlap_h >= 80.0 && py >= vy - 20.0 && py <= vy + vh - 60.0
     }
 }
 
@@ -2101,16 +2653,24 @@ pub fn run() {
     if focus_existing() {
         return;
     }
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(WINDOW_TITLE)
-            .with_decorations(false)
-            .with_resizable(true)
-            .with_inner_size([1260.0, 800.0])
-            .with_min_inner_size([980.0, 600.0])
-            .with_drag_and_drop(true)
-            .with_icon(window_icon()),
-        ..Default::default()
-    };
+    let saved = load_window_bounds();
+    let (w, h) = saved.map(|b| (b.width.clamp(980.0, 4096.0), b.height.clamp(600.0, 2160.0))).unwrap_or((1260.0, 800.0));
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(WINDOW_TITLE)
+        .with_decorations(false)
+        .with_resizable(true)
+        .with_inner_size([w, h])
+        .with_min_inner_size([980.0, 600.0])
+        .with_drag_and_drop(true)
+        .with_icon(window_icon());
+    if let Some(b) = saved {
+        if bounds_visible_on_screen(&b) {
+            viewport = viewport.with_position([b.x, b.y]);
+        }
+        if b.maximized {
+            viewport = viewport.with_maximized(true);
+        }
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
     let _ = eframe::run_native(WINDOW_TITLE, options, Box::new(|cc| Ok(Box::new(CrosshairApp::new(cc)))));
 }

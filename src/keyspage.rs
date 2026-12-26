@@ -1,7 +1,7 @@
 // The Keybinds page: global hotkeys (on/off, next, previous, random, one per crosshair) and the randomizer.
 // The background process registers the keys with RegisterHotKey, so nothing runs until one is pressed,
 // and they work over games, exclusive fullscreen included.
-use eframe::egui::{self, Color32, Vec2};
+use eframe::egui::{self, Vec2};
 
 use crate::app::*;
 use crate::design::{Circle, Design, Dot, Layer, Lines, Outline};
@@ -28,6 +28,7 @@ pub struct KeysPage {
     /// waiting for a key for this
     capturing: Option<Target>,
     hint: String,
+    hint_in_crosshairs: bool,
 }
 
 /// egui's key -> a Windows virtual-key code.
@@ -107,36 +108,64 @@ pub fn generate() -> Design {
 }
 
 impl KeysPage {
+    pub fn cancel_capture(&mut self) {
+        self.capturing = None;
+        self.hint.clear();
+    }
+
     /// One key: its text, or a button that waits for a key. Returns true when it changed.
-    fn key_button(&mut self, ui: &mut egui::Ui, target: Target, key: &mut Option<Hotkey>, failed: bool) -> bool {
+    fn key_button(&mut self, ui: &mut egui::Ui, target: Target, key: &mut Option<Hotkey>, failed: bool, rtl: bool) -> bool {
         let mut changed = false;
-        ui.horizontal(|ui| {
-            if key.is_some() && self.capturing != Some(target) {
+        let waiting = self.capturing == Some(target);
+        let text = if waiting {
+            "Press a key…".to_string()
+        } else {
+            key.map(|k| k.text()).unwrap_or_else(|| "Set key".into())
+        };
+        let color = if waiting { ACCENT } else if key.is_some() { TEXT } else { DIM };
+        let mut b = egui::Button::new(egui::RichText::new(text).font(semi(14.0)).color(color)).min_size(Vec2::new(150.0, 34.0)).corner_radius(8);
+        if waiting {
+            b = b.stroke(egui::Stroke::new(1.5_f32, ACCENT));
+        }
+
+        let draw_main = |ui: &mut egui::Ui| {
+            let resp = ui.add(b);
+            if resp.clicked() {
+                self.capturing = if waiting { None } else { Some(target) };
+                self.hint.clear();
+                if self.capturing.is_some() {
+                    resp.surrender_focus();
+                }
+            }
+        };
+
+        if rtl {
+            draw_main(ui);
+            if key.is_some() && !waiting {
                 if ui.add(egui::Button::new("×").frame(false)).on_hover_text("Remove this key").clicked() {
                     *key = None;
                     changed = true;
                 }
             }
-            let waiting = self.capturing == Some(target);
-            let text = if waiting {
-                "Press a key…".to_string()
-            } else {
-                key.map(|k| k.text()).unwrap_or_else(|| "Set key".into())
-            };
-            let color = if waiting { ACCENT } else if key.is_some() { TEXT } else { DIM };
-            let mut b = egui::Button::new(egui::RichText::new(text).font(semi(14.0)).color(color)).min_size(Vec2::new(150.0, 34.0)).corner_radius(8);
-            if waiting {
-                b = b.stroke(egui::Stroke::new(1.5_f32, ACCENT));
-            }
-            if ui.add(b).clicked() {
-                self.capturing = if waiting { None } else { Some(target) };
-                self.hint.clear();
-            }
             if failed && !waiting {
-                ui.label(egui::RichText::new("Another app has this key").color(Color32::from_rgb(248, 113, 113)).size(12.5));
+                ui.label(egui::RichText::new("Another app has this key").color(DANGER).size(12.5));
             }
-        });
-        // the key press, while waiting
+        } else {
+            ui.horizontal(|ui| {
+                if key.is_some() && !waiting {
+                    if ui.add(egui::Button::new("×").frame(false)).on_hover_text("Remove this key").clicked() {
+                        *key = None;
+                        changed = true;
+                    }
+                }
+                draw_main(ui);
+                if failed && !waiting {
+                    ui.label(egui::RichText::new("Another app has this key").color(DANGER).size(12.5));
+                }
+            });
+        }
+
+        // the key press, while waiting (no continuous request_repaint: egui wakes on input events)
         if self.capturing == Some(target) {
             let mut got = None;
             ui.input(|i| {
@@ -149,18 +178,20 @@ impl KeysPage {
             if let Some((k, m)) = got {
                 if k == egui::Key::Escape {
                     self.capturing = None;
+                    self.hint.clear();
                 } else if let Some(code) = vk(k) {
                     let mods = (m.alt as u32) | ((m.ctrl as u32) << 1) | ((m.shift as u32) << 2);
                     if mods == 0 && !fine_alone(code) {
                         self.hint = "Add Ctrl, Alt or Shift: on its own that key would stop typing it in games.".into();
+                        self.hint_in_crosshairs = matches!(target, Target::Crosshair(_));
                     } else {
                         *key = Some(Hotkey { mods, vk: code });
                         self.capturing = None;
+                        self.hint.clear();
                         changed = true;
                     }
                 }
             }
-            ui.ctx().request_repaint();
         }
         changed
     }
@@ -171,111 +202,140 @@ impl KeysPage {
         let mut action = None;
         let failed: Vec<String> = std::fs::read_to_string(hotkey_status_file()).unwrap_or_default().lines().map(str::to_string).collect();
         egui::ScrollArea::vertical().id_salt("keys-scroll").auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(860.0) - 14.0);
-
-            section_title(ui, "HOTKEYS");
-            ui.label(egui::RichText::new("They work everywhere, in games too (exclusive fullscreen included). Esc cancels a key you're setting.").color(DIM).size(13.5));
-            for (target, title, desc, id) in [
-                (Target::Toggle, "Crosshair on / off", "", "toggle"),
-                (Target::Next, "Next crosshair", "In the order of the list Randomizer picks from.", "next"),
-                (Target::Previous, "Previous crosshair", "", "previous"),
-                (Target::Random, "Random crosshair", "From the list Randomizer picks from.", "random"),
-            ] {
-                let mut k = match target {
-                    Target::Toggle => keys.toggle,
-                    Target::Next => keys.next,
-                    Target::Previous => keys.previous,
-                    _ => keys.random,
-                };
-                let is_failed = failed.iter().any(|f| f == id);
-                row(ui, title, desc, |ui| {
-                    if self.key_button(ui, target, &mut k, is_failed) {
-                        changed = true;
+            egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 12, top: 0, bottom: 0 }).show(ui, |ui| {
+            glass_panel(ui, egui::Margin::symmetric(20, 16), |ui| {
+                ui.label(egui::RichText::new("HOTKEYS").font(semi(11.5)).color(MUTED));
+                ui.add_space(2.0);
+                ui.label(egui::RichText::new("They work everywhere, in games too (exclusive fullscreen included). Esc cancels a key you're setting.").color(DIM).size(13.0));
+                ui.add_space(4.0);
+                let items = [
+                    (Target::Toggle, "Crosshair on / off", "", "toggle"),
+                    (Target::Next, "Next crosshair", "In the order of the list Randomizer picks from.", "next"),
+                    (Target::Previous, "Previous crosshair", "", "previous"),
+                    (Target::Random, "Random crosshair", "From the list Randomizer picks from.", "random"),
+                ];
+                for (idx, (target, title, desc, id)) in items.into_iter().enumerate() {
+                    let mut k = match target {
+                        Target::Toggle => keys.toggle,
+                        Target::Next => keys.next,
+                        Target::Previous => keys.previous,
+                        _ => keys.random,
+                    };
+                    let is_failed = failed.iter().any(|f| f == id);
+                    let last = idx == 3;
+                    if last {
+                        row_last(ui, title, desc, |ui| {
+                            if self.key_button(ui, target, &mut k, is_failed, true) {
+                                changed = true;
+                            }
+                        });
+                    } else {
+                        row(ui, title, desc, |ui| {
+                            if self.key_button(ui, target, &mut k, is_failed, true) {
+                                changed = true;
+                            }
+                        });
                     }
-                });
-                match target {
-                    Target::Toggle => keys.toggle = k,
-                    Target::Next => keys.next = k,
-                    Target::Previous => keys.previous = k,
-                    _ => keys.random = k,
+                    match target {
+                        Target::Toggle => keys.toggle = k,
+                        Target::Next => keys.next = k,
+                        Target::Previous => keys.previous = k,
+                        _ => keys.random = k,
+                    }
                 }
-            }
-            if !self.hint.is_empty() {
-                ui.label(egui::RichText::new(&self.hint).color(STAR).size(13.0));
-            }
+                if !self.hint.is_empty() && !self.hint_in_crosshairs {
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new(&self.hint).color(STAR).size(13.0));
+                }
+            });
 
-            section_title(ui, "CROSSHAIR KEYS");
-            ui.label(egui::RichText::new("A key that switches straight to one crosshair.").color(DIM).size(13.5));
-            let mut remove = None;
-            for i in 0..keys.crosshairs.len() {
-                let mut ck = keys.crosshairs[i].clone();
-                let is_failed = failed.iter().any(|f| *f == format!("crosshair:{}", ck.name));
-                ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt(("ck", i)).width(220.0).selected_text(if ck.name.is_empty() { "Choose a crosshair" } else { ck.name.as_str() }).show_ui(ui, |ui| {
-                        for n in names {
-                            ui.selectable_value(&mut ck.name, n.clone(), n);
+            ui.add_space(14.0);
+            glass_panel(ui, egui::Margin::symmetric(20, 16), |ui| {
+                ui.label(egui::RichText::new("CROSSHAIR KEYS").font(semi(11.5)).color(MUTED));
+                ui.add_space(2.0);
+                ui.label(egui::RichText::new("A key that switches straight to one crosshair.").color(DIM).size(13.0));
+                ui.add_space(8.0);
+                let mut remove = None;
+                for i in 0..keys.crosshairs.len() {
+                    let mut ck = keys.crosshairs[i].clone();
+                    let is_failed = failed.iter().any(|f| *f == format!("crosshair:{}", ck.name));
+                    ui.horizontal(|ui| {
+                        egui::ComboBox::from_id_salt(("ck", i)).width(220.0).selected_text(if ck.name.is_empty() { "Choose a crosshair" } else { ck.name.as_str() }).show_ui(ui, |ui| {
+                            for n in names {
+                                ui.selectable_value(&mut ck.name, n.clone(), n);
+                            }
+                        });
+                        ui.add_space(8.0);
+                        if self.key_button(ui, Target::Crosshair(i), &mut ck.key, is_failed, false) {
+                            changed = true;
                         }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.add(egui::Button::new(egui::RichText::new("Remove").color(DANGER))).clicked() {
+                                remove = Some(i);
+                            }
+                        });
                     });
-                    ui.add_space(8.0);
-                    if self.key_button(ui, Target::Crosshair(i), &mut ck.key, is_failed) {
+                    if ck != keys.crosshairs[i] {
+                        keys.crosshairs[i] = ck;
                         changed = true;
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Remove").clicked() {
-                            remove = Some(i);
-                        }
-                    });
-                });
-                if ck != keys.crosshairs[i] {
-                    keys.crosshairs[i] = ck;
+                    ui.add_space(4.0);
+                }
+                if let Some(i) = remove {
+                    keys.crosshairs.remove(i);
+                    self.capturing = None;
                     changed = true;
                 }
-                ui.add_space(4.0);
-            }
-            if let Some(i) = remove {
-                keys.crosshairs.remove(i);
-                self.capturing = None;
-                changed = true;
-            }
-            if ui.button("+  Add a crosshair key").clicked() {
-                keys.crosshairs.push(CrosshairKey { name: names.first().cloned().unwrap_or_default(), key: None });
-                self.capturing = Some(Target::Crosshair(keys.crosshairs.len() - 1));
-                changed = true;
-            }
+                if ui.button("+  Add a crosshair key").clicked() {
+                    keys.crosshairs.push(CrosshairKey { name: names.first().cloned().unwrap_or_default(), key: None });
+                    self.capturing = Some(Target::Crosshair(keys.crosshairs.len() - 1));
+                    self.hint.clear();
+                    changed = true;
+                }
+                if !self.hint.is_empty() && self.hint_in_crosshairs {
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new(&self.hint).color(STAR).size(13.0));
+                }
+            });
 
-            section_title(ui, "RANDOMIZER");
-            row(ui, "Pick from", "Random, next and previous use this list.", |ui| {
-                let text = if keys.pool == "favorites" {
-                    "Favorites".to_string()
-                } else if let Some(c) = keys.pool.strip_prefix("category:") {
-                    c.to_string()
-                } else {
-                    "All crosshairs".to_string()
-                };
-                let before = keys.pool.clone();
-                egui::ComboBox::from_id_salt("pool").width(200.0).selected_text(text).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut keys.pool, String::new(), "All crosshairs");
-                    ui.selectable_value(&mut keys.pool, "favorites".to_string(), "Favorites");
-                    for c in &library.categories {
-                        ui.selectable_value(&mut keys.pool, format!("category:{}", c.name), &c.name);
+            ui.add_space(14.0);
+            glass_panel(ui, egui::Margin::symmetric(20, 16), |ui| {
+                ui.label(egui::RichText::new("RANDOMIZER").font(semi(11.5)).color(MUTED));
+                ui.add_space(4.0);
+                row(ui, "Pick from", "Random, next and previous use this list.", |ui| {
+                    let text = if keys.pool == "favorites" {
+                        "Favorites".to_string()
+                    } else if let Some(c) = keys.pool.strip_prefix("category:") {
+                        c.to_string()
+                    } else {
+                        "All crosshairs".to_string()
+                    };
+                    let before = keys.pool.clone();
+                    egui::ComboBox::from_id_salt("pool").width(200.0).selected_text(text).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut keys.pool, String::new(), "All crosshairs");
+                        ui.selectable_value(&mut keys.pool, "favorites".to_string(), "Favorites");
+                        for c in &library.categories {
+                            ui.selectable_value(&mut keys.pool, format!("category:{}", c.name), &c.name);
+                        }
+                    });
+                    changed |= keys.pool != before;
+                });
+                row(ui, "New one for every game", "A random crosshair each time a game comes to the front: another game, or the same one started again.", |ui| {
+                    changed |= toggle(ui, &mut keys.random_on_game).changed();
+                });
+                row(ui, "Random crosshair now", "", |ui| {
+                    if ui.add(egui::Button::new(egui::RichText::new("Pick one").font(semi(13.5)).color(ON_ACCENT)).fill(ACCENT).stroke(egui::Stroke::NONE).min_size(Vec2::new(0.0, 34.0)).corner_radius(8)).clicked() {
+                        action = Some(Action::RandomNow);
                     }
                 });
-                changed |= keys.pool != before;
-            });
-            row(ui, "New one for every game", "A random crosshair each time a game comes to the front: another game, or the same one started again.", |ui| {
-                changed |= toggle(ui, &mut keys.random_on_game).changed();
-            });
-            row(ui, "Random crosshair now", "", |ui| {
-                if ui.add(egui::Button::new(egui::RichText::new("Pick one").font(semi(14.0)).color(ON_ACCENT)).fill(ACCENT).min_size(Vec2::new(0.0, 34.0)).corner_radius(8)).clicked() {
-                    action = Some(Action::RandomNow);
-                }
-            });
-            row(ui, "Make up a new one", "A random design of lines, a dot and maybe a circle. It opens in the designer: save it if you like it.", |ui| {
-                if ui.add(egui::Button::new(egui::RichText::new("Generate").font(semi(14.0))).min_size(Vec2::new(0.0, 34.0)).corner_radius(8)).clicked() {
-                    action = Some(Action::Generate(generate()));
-                }
+                row_last(ui, "Make up a new one", "A random design of lines, a dot and maybe a circle. It opens in the designer: save it if you like it.", |ui| {
+                    if ui.add(egui::Button::new(egui::RichText::new("Generate").font(semi(13.5))).min_size(Vec2::new(0.0, 34.0)).corner_radius(8)).clicked() {
+                        action = Some(Action::Generate(generate()));
+                    }
+                });
             });
             ui.add_space(20.0);
+            });
         });
         (changed, action)
     }

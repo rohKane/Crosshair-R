@@ -471,3 +471,36 @@ pub fn random_pick(pool: &str, current: &str) -> Option<String> {
     }
     if v.is_empty() { None } else { Some(v[random_below(v.len())].clone()) }
 }
+
+// ---------------------------------------------------------------- window bounds (position, size, maximized)
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WindowBounds {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(default)]
+    pub maximized: bool,
+}
+
+fn window_file() -> PathBuf {
+    data_dir().join("window.json")
+}
+
+pub fn load_window_bounds() -> Option<WindowBounds> {
+    let b: WindowBounds = std::fs::read_to_string(window_file()).ok().and_then(|t| serde_json::from_str(&t).ok())?;
+    if !b.x.is_finite() || !b.y.is_finite() || !b.width.is_finite() || !b.height.is_finite() {
+        return None;
+    }
+    if b.width < 980.0 || b.height < 600.0 || b.width > 8192.0 || b.height > 8192.0 {
+        return None;
+    }
+    Some(b)
+}
+
+pub fn save_window_bounds(b: &WindowBounds) {
+    if let Ok(t) = serde_json::to_string_pretty(b) {
+        write_replace(&window_file(), t.as_bytes());
+    }
+}
